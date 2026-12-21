@@ -1,0 +1,1254 @@
+// Noto Sans TC (SIL OFL 1.1), compiled into the executable; see assets/README.md.
+import "../assets/fonts/NotoSansTC-VariableFont_wght.ttf";
+import { Button, LineEdit, CheckBox, ComboBox, ListView, TabWidget, VerticalBox, ScrollView, Palette } from "std-widgets.slint";
+import { Theme, AppearanceSync, WindowCtl, T } from "theme.slint";
+import { TitleBar } from "title_bar.slint";
+import { SideScrollBar } from "scroll_bar.slint";
+import { CodeEditor } from "code_editor.slint";
+export { Theme, WindowCtl, T }
+export { SettingsState, CoreJarRow, SourceRow } from "settings.slint";
+import { SettingsPage, SettingsState } from "settings.slint";
+
+export struct InstRow {
+    // "<source id>/<name>"; a source header row has the source id
+    key: string,
+    name: string,
+    // the source's name (shown with the selected instance)
+    source: string,
+    // a source's row: name, connection state (status), folded or not
+    header: bool,
+    folded: bool,
+    // "no instances" under a connected source
+    empty: bool,
+    // a Velocity proxy (badge)
+    proxy: bool,
+    // not the first instance of its source (separator above)
+    group-start: bool,
+    status: string,
+    status-color: color,
+    players: string,
+    cpu: string,
+    mem: string,
+}
+
+export struct Fact {
+    key: string,
+    value: string,
+}
+
+export struct PluginRow {
+    name: string,
+    version: string,
+    file: string,
+    // stored previous versions (rollback possible when > 0)
+    backups: int,
+}
+
+export struct PropRow {
+    key: string,
+    value: string,
+    // not in the file (server default)
+    unset: bool,
+    // 0 on/off, 1 choice, 2 number, 3 text
+    kind: int,
+    options: [string],
+    // allowed range of a number
+    hint: string,
+    // only applies to a newly generated world
+    new-world: bool,
+    desc: string,
+}
+
+// A file or, in the tree, a folder (`path` is relative to the instance folder)
+export struct FileRow {
+    path: string,
+    name: string,
+    size: string,
+    depth: int,
+    folder: bool,
+    open: bool,
+}
+
+export struct LogLine {
+    text: string,
+    // 0 normal, 1 warning, 2 error, 3 command echo
+    level: int,
+}
+
+export struct Chart {
+    title: string,
+    now: string,
+    // SVG path commands in a 120 x 100 box (y = 0 is the top)
+    path: string,
+    // optional second line (e.g. the -Xmx limit)
+    limit-path: string,
+    top: string,
+    bottom: string,
+    line-color: color,
+}
+
+// The log as styled text (colors from the app); keeps the end in view while `follow` is set and
+// the user has not scrolled up. Scrolling back to the end follows again.
+// Text can be selected with the mouse like in a text field (across lines); Ctrl+C, Ctrl+A, the
+// context menu or `copy()` copy it. While something is selected new text is held back, so the
+// selection stays on the text it was made on; it is shown once the selection is gone.
+component LogView inherits Rectangle {
+    in property <styled-text> text;
+    in property <int> serial;
+    in property <bool> follow: true;
+    out property <bool> has-selection: st.has-selection;
+    // newer text is waiting until the selection is cleared
+    out property <bool> held;
+    property <styled-text> shown;
+    // false after the user scrolled away from the end
+    property <bool> pinned: true;
+    function at-end() -> bool {
+        return sv.content-y <= sv.visible-height - sv.content-height + 4px;
+    }
+    function to-end() {
+        if (root.follow && root.pinned) {
+            sv.content-y = min(0px, sv.visible-height - sv.content-height);
+        }
+    }
+    public function copy() { st.copy(); }
+    public function select-all() { st.select-all(); }
+    init => { root.shown = root.text; }
+    changed serial => {
+        if (st.has-selection) {
+            root.held = true;
+        } else {
+            root.shown = root.text;
+        }
+    }
+    changed follow => {
+        root.pinned = true;
+        root.to-end();
+    }
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: T.get("console.copy");
+                enabled: st.has-selection;
+                activated => { st.copy(); }
+            }
+            MenuItem {
+                title: T.get("console.select_all");
+                activated => { st.select-all(); }
+            }
+        }
+        HorizontalLayout {
+            sv := ScrollView {
+                vertical-scrollbar-policy: always-off;
+                // A mouse drag selects text instead of panning; the wheel still scrolls.
+                mouse-drag-pan-enabled: false;
+                scrolled => { root.pinned = root.at-end(); }
+                // The new height is known only after the text is laid out.
+                changed content-height => { root.to-end(); }
+                changed visible-height => { root.to-end(); }
+                VerticalLayout {
+                    st := StyledText {
+                        text: root.shown;
+                        selectable: true;
+                        default-color: Palette.foreground;
+                        default-font-family: "Consolas";
+                        default-font-size: 12px;
+                        changed has-selection => {
+                            if (!self.has-selection && root.held) {
+                                root.held = false;
+                                root.shown = root.text;
+                            }
+                        }
+                    }
+                }
+            }
+            SideScrollBar {
+                content-height: sv.content-height;
+                visible-height: sv.visible-height;
+                value <=> sv.content-y;
+                scrolled => { root.pinned = root.at-end(); }
+            }
+        }
+    }
+}
+
+component Dot inherits Rectangle {
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+}
+
+component ChartBox inherits Rectangle {
+    in property <Chart> chart;
+    border-width: 1px;
+    border-color: Palette.border;
+    border-radius: 4px;
+    min-height: 140px;
+    VerticalLayout {
+        padding: 6px;
+        spacing: 4px;
+        HorizontalLayout {
+            Text { text: chart.title; font-weight: 700; }
+            Text { text: chart.now; horizontal-alignment: right; }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            VerticalLayout {
+                width: 44px;
+                Text { text: chart.top; font-size: 10px; color: Palette.foreground.transparentize(40%); horizontal-alignment: right; }
+                Rectangle { }
+                Text { text: chart.bottom; font-size: 10px; color: Palette.foreground.transparentize(40%); horizontal-alignment: right; }
+            }
+            Rectangle {
+                background: Palette.alternate-background;
+                Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: 120;
+                    viewbox-height: 100;
+                    fit: fill;
+                    commands: chart.limit-path;
+                    stroke: #d0505080;
+                    stroke-width: 1px;
+                }
+                Path {
+                    width: 100%;
+                    height: 100%;
+                    viewbox-width: 120;
+                    viewbox-height: 100;
+                    fit: fill;
+                    commands: chart.path;
+                    stroke: chart.line-color;
+                    stroke-width: 2px;
+                }
+            }
+        }
+    }
+}
+
+// Resize grip along an edge of the frameless window.
+component ResizeEdge inherits TouchArea {
+    in property <int> direction;
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+            WindowCtl.resize(root.direction);
+        }
+    }
+}
+
+component DialogFrame inherits Rectangle {
+    in property <length> box-width: 480px;
+    background: #00000080;
+    TouchArea { }
+    Rectangle {
+        width: root.box-width;
+        height: body.preferred-height;
+        background: Palette.background;
+        border-radius: 6px;
+        body := VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            @children
+        }
+    }
+}
+
+component Warning inherits Text {
+    color: #e05050;
+    wrap: word-wrap;
+}
+
+export component AppWindow inherits Window {
+    title: "Align";
+    icon: @image-url("../assets/icons/align-256.png");
+    no-frame: true;
+    default-font-family: Theme.font-family;
+    default-font-weight: Theme.font-weight;
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: 900px;
+    min-height: 560px;
+    property <length> edge: 5px;
+
+    in property <bool> connected;
+    in property <string> host-text;
+
+    // list and selection
+    in property <[InstRow]> instances;
+    // the selected instance's key ("<source id>/<name>"), its name and its source's name
+    in-out property <string> selected;
+    in-out property <string> selected-name;
+    in property <string> selected-source-name;
+
+    // detail of the selected instance
+    in property <string> d-status;
+    in property <string> d-status-text;
+    in property <color> d-status-color;
+    in property <[Fact]> facts;
+    in property <[Chart]> charts;
+    // server log with the console command results placed where they were sent
+    in property <styled-text> log-text;
+    // server (Paper/Folia) or velocity
+    in property <string> d-kind;
+    in property <[PluginRow]> plugins;
+    in property <bool> plugin-busy;
+    in property <bool> action-running;
+    in-out property <bool> follow-log: true;
+    in property <string> message;
+    in property <int> log-serial;
+
+    // Files tab: editable files of `files-for` below `files-dir`, and the open file
+    in property <string> files-for;
+    in-out property <string> files-dir;
+    // every listed file; `files` is the tree rows shown from it
+    in property <[FileRow]> file-entries;
+    in property <[FileRow]> files;
+    in property <string> files-list-note;
+    in property <bool> files-busy;
+    in-out property <string> edit-path;
+    in-out property <string> edit-text;
+    in-out property <bool> edit-dirty;
+    // The editor text in syntax colors and the text they were made from (see CodeEditor).
+    in property <styled-text> edit-colored;
+    in property <string> edit-colored-source;
+    // The dark palette is in use (the syntax colors are chosen for it). Palette.color-scheme is
+    // `unknown` while following the system, so this goes by the Fluent background (#1C1C1C dark,
+    // #FAFAFA light), which follows the system's choice too.
+    out property <bool> dark-colors: Palette.background == #1C1C1C;
+    callback edit-text-changed();
+    callback palette-changed(bool);
+    changed dark-colors => {
+        root.edit-text-changed();
+        root.palette-changed(self.dark-colors);
+    }
+    // For the review captures: put the editor's cursor or selection somewhere (a new serial applies it).
+    in property <{anchor: int, focus: int, serial: int}> edit-select;
+    in property <string> files-note;
+    in property <bool> files-note-error;
+
+    // server.properties tab
+    in property <string> props-for;
+    in property <[PropRow]> props;
+    in property <bool> props-busy;
+    in-out property <bool> props-dirty;
+    in property <string> props-note;
+    in property <bool> props-note-error;
+
+    // dialogs: "" | "create" | "world-reset" | "delete"
+    in-out property <string> dialog;
+    in-out property <string> typed-name;
+    // connected sources a new instance can go to
+    in property <[string]> create-source-ids;
+    in property <[string]> create-source-names;
+    in-out property <int> create-source: 0;
+    in property <[string]> core-names;
+    in property <bool> create-busy;
+    in property <string> create-error;
+    in-out property <string> create-name;
+    in-out property <int> create-core: -1;
+    in-out property <string> create-memory: "2G";
+    // game port written into server.properties / velocity.toml ("" = the server's default)
+    in-out property <string> create-port;
+    in-out property <bool> create-autostart;
+    // 0 auto (from the core's Minecraft version), then 8, 11, 17, 21, 25
+    in-out property <int> create-java: 0;
+    in-out property <bool> reset-whole: true;
+    in-out property <bool> reset-overworld;
+    in-out property <bool> reset-nether;
+    in-out property <bool> reset-end;
+    in-out property <bool> reset-new-seed;
+    in-out property <string> reset-seed;
+
+    // confirmation: stop / restart / plugin-remove / plugin-rollback / discard (unsaved edit)
+    in-out property <string> confirm-action;
+    in-out property <string> confirm-target;
+    // after "discard": the instance or the file to show instead
+    in-out property <string> pending-select;
+    in-out property <string> pending-select-name;
+    in-out property <string> pending-open;
+    // Console / Status / Plugins / Config files tab of the detail view
+    in-out property <int> detail-tab;
+    changed detail-tab => {
+        if (root.detail-tab == 4 && root.props-for != root.selected) {
+            root.load-props();
+        }
+        // Runs after the click that changed the tab: a plugin's Config button has already
+        // set its folder and listed it.
+        if (root.detail-tab == 3 && root.files-for != root.selected && root.files-dir == "") {
+            root.load-files();
+        }
+    }
+
+    // follow-log changed (saved with the settings)
+    callback prefs-changed();
+    callback select(string);
+    // fold or unfold a source in the list
+    callback toggle-source(string);
+    callback action(string);
+    callback send-command(string);
+    callback clear-transcript();
+    callback upload-plugin();
+    // "remove" | "rollback", plugin
+    callback plugin-op(string, string);
+    callback load-files();
+    callback open-file(string);
+    // rebuild the tree rows from file-entries (fresh: a new listing came in)
+    callback rebuild-files(bool);
+    callback toggle-folder(string);
+    callback save-file();
+    // "file": the open file, "folder": files-dir (empty = the whole instance)
+    callback download(string);
+    callback load-props();
+    callback prop-edited(string, int, string);
+    callback save-props();
+    callback open-create();
+    // the create dialog's source changed: list its core jars
+    callback create-source-changed(string);
+    // source id, name, core jar, memory, port ("" = server default), autostart, java ("" = auto)
+    callback create-instance(string, string, string, string, string, bool, string);
+    // dimensions ("" = whole world, else "overworld,nether,end" subset), new seed?, seed
+    callback reset-world(string, bool, string);
+    callback delete-instance();
+
+    function do-select(key: string, name: string) {
+        root.selected = key;
+        root.selected-name = name;
+        root.files-dir = "";
+        root.select(key);
+        if (root.detail-tab == 3) {
+            root.load-files();
+        }
+        if (root.detail-tab == 4) {
+            root.load-props();
+        }
+    }
+    function ask-discard(select: string, select-name: string, open: string) {
+        root.pending-select = select;
+        root.pending-select-name = select-name;
+        root.pending-open = open;
+        root.confirm-target = root.edit-dirty ? root.edit-path : "server.properties";
+        root.confirm-action = "discard";
+    }
+    function open-dialog(d: string) {
+        root.typed-name = "";
+        root.dialog = d;
+    }
+
+    AppearanceSync { }
+
+    VerticalLayout {
+        TitleBar { host-text: root.host-text; }
+
+        HorizontalLayout {
+            vertical-stretch: 1;
+            // ------------------------------------------------------ instance list
+            Rectangle {
+                width: 390px;
+                border-width: 1px;
+                border-color: Palette.border;
+                VerticalLayout {
+                    padding: 4px;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        height: 24px;
+                        Text { text: T.get("list.instance"); width: 200px; font-weight: 700; vertical-alignment: center; }
+                        Text { text: T.get("list.players"); width: 52px; font-weight: 700; vertical-alignment: center; }
+                        Text { text: "CPU"; width: 52px; font-weight: 700; vertical-alignment: center; }
+                        Text { text: T.get("list.memory"); font-weight: 700; vertical-alignment: center; }
+                    }
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        vertical-stretch: 1;
+                        sv1 := ListView {
+                            vertical-scrollbar-policy: always-off;
+                            for inst in root.instances: Rectangle {
+                                height: inst.header ? 34px : inst.empty ? 28px : 44px;
+                                background: inst.header ? Palette.alternate-background
+                                    : inst.key != "" && inst.key == root.selected ? Palette.selection-background.transparentize(60%)
+                                    : (ta.has-hover && !inst.empty ? Palette.alternate-background : transparent);
+                                ta := TouchArea {
+                                    clicked => {
+                                        if (inst.header) {
+                                            root.toggle-source(inst.key);
+                                            return;
+                                        }
+                                        if (inst.empty || inst.key == root.selected) {
+                                            return;
+                                        }
+                                        if (root.edit-dirty || root.props-dirty) {
+                                            root.ask-discard(inst.key, inst.name, "");
+                                        } else {
+                                            root.do-select(inst.key, inst.name);
+                                        }
+                                    }
+                                }
+                                // A source: fold arrow, connection dot, name and state.
+                                if inst.header: HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 8px;
+                                    spacing: 6px;
+                                    Rectangle {
+                                        width: 12px;
+                                        Path {
+                                            width: 10px;
+                                            height: 10px;
+                                            viewbox-width: 10;
+                                            viewbox-height: 10;
+                                            fill: Theme.muted;
+                                            commands: inst.folded ? "M 2 1 L 8 5 L 2 9 Z" : "M 1 2 L 9 2 L 5 8 Z";
+                                        }
+                                    }
+                                    Dot { background: inst.status-color; y: (parent.height - self.height) / 2; }
+                                    Text { text: inst.name; font-weight: 700; vertical-alignment: center; overflow: elide; max-width: 170px; }
+                                    Text { text: inst.status; font-size: 11px; color: Theme.muted; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                }
+                                if inst.empty: Text {
+                                    x: 30px;
+                                    text: inst.status;
+                                    font-size: 11px;
+                                    color: Theme.muted;
+                                    vertical-alignment: center;
+                                }
+                                // Separator between the instances of a source.
+                                if !inst.header && !inst.empty && inst.group-start: Rectangle { x: 4px; y: 0; width: parent.width - 8px; height: 1px; background: Palette.border; }
+                                if !inst.header && !inst.empty: HorizontalLayout {
+                                    padding-left: 20px;
+                                    padding-right: 8px;
+                                    spacing: 0px;
+                                    HorizontalLayout {
+                                        width: 188px;
+                                        spacing: 6px;
+                                        Dot { background: inst.status-color; y: (parent.height - self.height) / 2; }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            Text { text: inst.name; overflow: elide; font-weight: inst.proxy ? 700 : 400; }
+                                            HorizontalLayout {
+                                                spacing: 4px;
+                                                if inst.proxy: Rectangle {
+                                                    width: 36px;
+                                                    border-radius: 3px;
+                                                    background: #7a5cc0;
+                                                    Text { text: "PROXY"; font-size: 9px; font-weight: 700; color: white; }
+                                                }
+                                                Text { text: inst.status; font-size: 10px; color: inst.status-color; overflow: elide; }
+                                            }
+                                        }
+                                    }
+                                    Text { text: inst.players; width: 52px; vertical-alignment: center; }
+                                    Text { text: inst.cpu; width: 52px; vertical-alignment: center; }
+                                    Text { text: inst.mem; vertical-alignment: center; overflow: elide; }
+                                }
+                            }
+                        }
+                        SideScrollBar {
+                            content-height: sv1.content-height;
+                            visible-height: sv1.visible-height;
+                            value <=> sv1.content-y;
+                        }
+                    }
+                    if root.instances.length == 0: Text {
+                        text: T.get("list.no_sources");
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        vertical-stretch: 1;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        padding: 4px;
+                        alignment: end;
+                        Button {
+                            text: T.get("list.new_instance");
+                            enabled: root.create-source-ids.length > 0;
+                            clicked => {
+                                root.create-name = "";
+                                root.open-dialog("create");
+                                root.open-create();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ------------------------------------------------------ detail
+            if root.selected == "": Text {
+                horizontal-stretch: 1;
+                text: T.get("detail.select_instance");
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            if root.selected != "": VerticalLayout {
+                horizontal-stretch: 1;
+                padding: 8px;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: root.selected-name; font-size: 20px; font-weight: 700; vertical-alignment: center; }
+                    Text { text: root.selected-source-name; color: Theme.muted; vertical-alignment: center; }
+                    Text { text: root.d-status-text; color: root.d-status-color; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button { text: T.get("detail.start"); enabled: !root.action-running && (root.d-status == "stopped" || root.d-status == "created"); clicked => { root.action("start"); } }
+                    Button { text: T.get("detail.restart"); enabled: !root.action-running && root.d-status == "running"; clicked => { root.confirm-action = "restart"; } }
+                    Button { text: T.get("detail.stop"); enabled: !root.action-running && (root.d-status == "running" || root.d-status == "starting"); clicked => { root.confirm-action = "stop"; } }
+                    if root.d-kind == "server": Button {
+                        text: T.get("detail.reset_world");
+                        enabled: !root.action-running && (root.d-status == "stopped" || root.d-status == "created");
+                        clicked => {
+                            root.reset-whole = true;
+                            root.reset-overworld = false;
+                            root.reset-nether = false;
+                            root.reset-end = false;
+                            root.reset-new-seed = false;
+                            root.reset-seed = "";
+                            root.open-dialog("world-reset");
+                        }
+                    }
+                    Button { text: T.get("detail.delete"); enabled: !root.action-running; clicked => { root.open-dialog("delete"); } }
+                }
+                TabWidget {
+                    vertical-stretch: 1;
+                    current-index <=> root.detail-tab;
+                    Tab {
+                        title: T.get("tab.console");
+                        VerticalLayout {
+                            spacing: 4px;
+                            padding-top: 4px;
+                            log := LogView {
+                                vertical-stretch: 1;
+                                text: root.log-text;
+                                serial: root.log-serial;
+                                follow: root.follow-log;
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                CheckBox { text: T.get("console.follow_log"); checked <=> root.follow-log; toggled => { root.prefs-changed(); } }
+                                Rectangle { horizontal-stretch: 1; }
+                                Text {
+                                    text: log.held ? T.get("console.held") : T.get("console.select_hint");
+                                    color: Palette.foreground.transparentize(0.4);
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+                                Button { text: T.get("console.copy"); enabled: log.has-selection; clicked => { log.copy(); } }
+                                Button { text: T.get("console.clear"); clicked => { root.clear-transcript(); } }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text { text: ">"; font-family: "Consolas"; vertical-alignment: center; }
+                                cmd := LineEdit {
+                                    placeholder-text: root.d-status == "running" ? T.get("console.input_hint") : T.get("console.needs_running");
+                                    enabled: root.d-status == "running";
+                                    accepted(text) => {
+                                        if (text != "") {
+                                            root.send-command(text);
+                                            self.text = "";
+                                        }
+                                    }
+                                }
+                                Button {
+                                    text: T.get("console.send");
+                                    enabled: root.d-status == "running" && cmd.text != "";
+                                    clicked => {
+                                        root.send-command(cmd.text);
+                                        cmd.text = "";
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Tab {
+                        title: T.get("tab.status");
+                        HorizontalLayout {
+                            horizontal-stretch: 1;
+                            vertical-stretch: 1;
+                            sv2 := ScrollView {
+                                vertical-scrollbar-policy: always-off;
+                                VerticalLayout {
+                                    padding: 4px;
+                                    spacing: 8px;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        ChartBox { chart: root.charts[0]; }
+                                        ChartBox { chart: root.charts[1]; }
+                                        ChartBox { chart: root.charts[2]; }
+                                    }
+                                    for f in root.facts: HorizontalLayout {
+                                        spacing: 8px;
+                                        Text { text: f.key; width: 210px; color: Palette.foreground.transparentize(35%); }
+                                        Text { text: f.value; wrap: word-wrap; horizontal-stretch: 1; }
+                                    }
+                                }
+                            }
+                            SideScrollBar {
+                                content-height: sv2.content-height;
+                                visible-height: sv2.visible-height;
+                                value <=> sv2.content-y;
+                            }
+                        }
+                    }
+                    Tab {
+                        title: T.get("tab.plugins");
+                        VerticalLayout {
+                            spacing: 6px;
+                            padding-top: 4px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: T.get("plugins.no_restart_note");
+                                    color: Palette.foreground.transparentize(35%);
+                                    vertical-alignment: center;
+                                    horizontal-stretch: 1;
+                                    wrap: word-wrap;
+                                }
+                                Button { text: T.get("plugins.upload"); enabled: !root.plugin-busy; clicked => { root.upload-plugin(); } }
+                            }
+                            HorizontalLayout {
+                                padding-left: 4px;
+                                padding-right: 4px;
+                                spacing: 8px;
+                                Text { text: T.get("plugins.col_plugin"); width: 190px; font-weight: 700; }
+                                Text { text: T.get("plugins.col_version"); width: 130px; font-weight: 700; }
+                                Text { text: T.get("common.file"); horizontal-stretch: 1; font-weight: 700; }
+                            }
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                vertical-stretch: 1;
+                                sv3 := ListView {
+                                    vertical-scrollbar-policy: always-off;
+                                    vertical-stretch: 1;
+                                    for p in root.plugins: HorizontalLayout {
+                                        padding: 4px;
+                                        spacing: 8px;
+                                        Text { text: p.name; width: 190px; vertical-alignment: center; overflow: elide; }
+                                        Text { text: p.version; width: 130px; vertical-alignment: center; overflow: elide; }
+                                        Text { text: p.file; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; color: Palette.foreground.transparentize(35%); }
+                                        Button {
+                                            text: T.get("plugins.config");
+                                            clicked => {
+                                                root.files-dir = "plugins/" + p.name;
+                                                root.detail-tab = 3;
+                                                root.load-files();
+                                            }
+                                        }
+                                        Button {
+                                            text: T.get("plugins.rollback");
+                                            enabled: !root.plugin-busy && p.backups > 0;
+                                            clicked => {
+                                                root.confirm-target = p.name;
+                                                root.confirm-action = "plugin-rollback";
+                                            }
+                                        }
+                                        Button {
+                                            text: T.get("plugins.remove");
+                                            enabled: !root.plugin-busy;
+                                            clicked => {
+                                                root.confirm-target = p.name;
+                                                root.confirm-action = "plugin-remove";
+                                            }
+                                        }
+                                    }
+                                }
+                                SideScrollBar {
+                                    content-height: sv3.content-height;
+                                    visible-height: sv3.visible-height;
+                                    value <=> sv3.content-y;
+                                }
+                            }
+                            if root.plugins.length == 0: Text {
+                                text: T.get("plugins.empty");
+                                color: Palette.foreground.transparentize(35%);
+                                horizontal-alignment: center;
+                            }
+                        }
+                    }
+                    Tab {
+                        title: T.get("tab.files");
+                        HorizontalLayout {
+                            spacing: 8px;
+                            padding-top: 4px;
+                            VerticalLayout {
+                                width: 320px;
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    LineEdit {
+                                        text <=> root.files-dir;
+                                        placeholder-text: T.get("files.folder_hint");
+                                        accepted => { root.load-files(); }
+                                    }
+                                    Button { text: T.get("files.list"); enabled: !root.files-busy; clicked => { root.load-files(); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    Button { text: T.get("files.download_file"); enabled: root.edit-path != ""; clicked => { root.download("file"); } }
+                                    Button { text: T.get("files.download_folder"); clicked => { root.download("folder"); } }
+                                }
+                                Rectangle {
+                                    vertical-stretch: 1;
+                                    border-width: 1px;
+                                    border-color: Palette.border;
+                                    HorizontalLayout {
+                                        horizontal-stretch: 1;
+                                        vertical-stretch: 1;
+                                        sv4 := ListView {
+                                            vertical-scrollbar-policy: always-off;
+                                            for f in root.files: Rectangle {
+                                                height: 26px;
+                                                background: !f.folder && f.path == root.edit-path ? Palette.selection-background.transparentize(60%) : (fta.has-hover ? Palette.alternate-background : transparent);
+                                                fta := TouchArea {
+                                                    clicked => {
+                                                        if (f.folder) {
+                                                            root.toggle-folder(f.path);
+                                                            return;
+                                                        }
+                                                        if (f.path == root.edit-path) {
+                                                            return;
+                                                        }
+                                                        if (root.edit-dirty) {
+                                                            root.ask-discard("", "", f.path);
+                                                        } else {
+                                                            root.open-file(f.path);
+                                                        }
+                                                    }
+                                                }
+                                                HorizontalLayout {
+                                                    padding-left: 6px + f.depth * 14px;
+                                                    padding-right: 6px;
+                                                    spacing: 4px;
+                                                    Rectangle {
+                                                        width: 10px;
+                                                        if f.folder: Path {
+                                                            width: 8px;
+                                                            height: 8px;
+                                                            viewbox-width: 10;
+                                                            viewbox-height: 10;
+                                                            fill: Theme.muted;
+                                                            commands: f.open ? "M 1 2 L 9 2 L 5 8 Z" : "M 2 1 L 8 5 L 2 9 Z";
+                                                        }
+                                                    }
+                                                    Text { text: f.name; font-size: 12px; font-weight: f.folder ? 600 : 400; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                                                    Text { text: f.size; font-size: 11px; color: Palette.foreground.transparentize(40%); vertical-alignment: center; }
+                                                }
+                                            }
+                                        }
+                                        SideScrollBar {
+                                            content-height: sv4.content-height;
+                                            visible-height: sv4.visible-height;
+                                            value <=> sv4.content-y;
+                                        }
+                                    }
+                                }
+                                if root.files-list-note != "": Text {
+                                    text: root.files-list-note;
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                    color: Palette.foreground.transparentize(30%);
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        text: root.edit-path == "" ? T.get("files.choose") : (root.edit-dirty ? root.edit-path + "  ●" : root.edit-path);
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                    Button {
+                                        text: T.get("common.reload");
+                                        enabled: root.edit-path != "" && !root.files-busy;
+                                        clicked => {
+                                            if (root.edit-dirty) {
+                                                root.ask-discard("", "", root.edit-path);
+                                            } else {
+                                                root.open-file(root.edit-path);
+                                            }
+                                        }
+                                    }
+                                    Button {
+                                        text: T.get("common.save");
+                                        primary: true;
+                                        enabled: root.edit-path != "" && root.edit-dirty && !root.files-busy;
+                                        clicked => { root.save-file(); }
+                                    }
+                                }
+                                CodeEditor {
+                                    select-request: root.edit-select;
+                                    vertical-stretch: 1;
+                                    text <=> root.edit-text;
+                                    enabled: root.edit-path != "";
+                                    colored: root.edit-colored;
+                                    colored-source: root.edit-colored-source;
+                                    edited => { root.edit-dirty = true; }
+                                    text-changed => { root.edit-text-changed(); }
+                                }
+                                Text {
+                                    text: root.files-note != "" ? root.files-note : T.get("files.redacted_note");
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                    color: root.files-note-error ? #e05050 : Palette.foreground.transparentize(30%);
+                                }
+                            }
+                        }
+                    }
+                    Tab {
+                        title: "server.properties";
+                        if root.d-kind != "server": Text {
+                            text: T.get("props.velocity_note");
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        if root.d-kind == "server": VerticalLayout {
+                            spacing: 6px;
+                            padding-top: 4px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: root.props-note != "" ? root.props-note : T.get("props.description");
+                                    color: root.props-note-error ? #e05050 : Palette.foreground.transparentize(30%);
+                                    wrap: word-wrap;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                }
+                                Button { text: T.get("common.reload"); enabled: !root.props-busy; clicked => { if (root.props-dirty) { root.ask-discard("", "", ""); } else { root.load-props(); } } }
+                                Button { text: T.get("common.save"); primary: true; enabled: root.props-dirty && !root.props-busy; clicked => { root.save-props(); } }
+                            }
+                            HorizontalLayout {
+                                horizontal-stretch: 1;
+                                vertical-stretch: 1;
+                                sv5 := ListView {
+                                    vertical-scrollbar-policy: always-off;
+                                    vertical-stretch: 1;
+                                    for p in root.props: HorizontalLayout {
+                                        padding: 4px;
+                                        spacing: 10px;
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Text { text: p.key; font-weight: 700; vertical-alignment: center; }
+                                                if p.new-world: Rectangle {
+                                                    width: nw.preferred-width + 8px;
+                                                    border-radius: 3px;
+                                                    background: #c08020;
+                                                    nw := Text { text: T.get("props.new_world"); font-size: 10px; color: white; }
+                                                }
+                                                Rectangle { }
+                                            }
+                                            Text { text: p.desc; font-size: 11px; wrap: word-wrap; color: Palette.foreground.transparentize(35%); }
+                                        }
+                                        VerticalLayout {
+                                            width: 220px;
+                                            alignment: center;
+                                            if p.kind == 0: CheckBox {
+                                                text: p.unset ? T.get("props.default") : "";
+                                                checked: p.value == "true";
+                                                toggled => { root.prop-edited(p.key, p.kind, self.checked ? "true" : "false"); }
+                                            }
+                                            if p.kind == 1: ComboBox {
+                                                model: p.options;
+                                                current-value: p.value;
+                                                selected(v) => { root.prop-edited(p.key, p.kind, v); }
+                                            }
+                                            if p.kind >= 2: LineEdit {
+                                                text: p.value;
+                                                placeholder-text: p.unset ? T.get("props.server_default") : p.hint;
+                                                edited(t) => { root.prop-edited(p.key, p.kind, t); }
+                                            }
+                                            if p.kind == 2 && p.hint != "": Text { text: p.hint; font-size: 10px; color: Palette.foreground.transparentize(40%); }
+                                        }
+                                    }
+                                }
+                                SideScrollBar {
+                                    content-height: sv5.content-height;
+                                    visible-height: sv5.visible-height;
+                                    value <=> sv5.content-y;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------- status bar
+        Rectangle {
+            background: Palette.alternate-background;
+            height: 26px;
+            Text {
+                x: 8px;
+                text: root.message;
+                vertical-alignment: center;
+                overflow: elide;
+                width: parent.width - 16px;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------- settings
+    // Over the main view, which stays underneath and keeps its state; the title and status bars stay.
+    if WindowCtl.view == 1: SettingsPage {
+        x: 0;
+        y: 36px;
+        width: root.width;
+        height: root.height - 36px - 26px;
+    }
+
+    // ---------------------------------------------------------- confirm dialog
+    if root.confirm-action != "": Rectangle {
+        background: #00000080;
+        TouchArea { }
+        Rectangle {
+            width: 460px;
+            height: 170px;
+            background: Palette.background;
+            border-radius: 6px;
+            VerticalBox {
+                Text {
+                    text: root.confirm-action == "stop"
+                        ? T.format("confirm.stop", ["name", root.selected-name])
+                        : root.confirm-action == "restart"
+                        ? T.format("confirm.restart", ["name", root.selected-name])
+                        : root.confirm-action == "plugin-remove"
+                        ? T.format("confirm.plugin_remove", ["plugin", root.confirm-target, "name", root.selected-name])
+                        : root.confirm-action == "plugin-rollback"
+                        ? T.format("confirm.plugin_rollback", ["plugin", root.confirm-target])
+                        : T.format("confirm.discard", ["file", root.confirm-target]);
+                    wrap: word-wrap;
+                }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button { text: T.get("common.cancel"); clicked => { root.confirm-action = ""; } }
+                    Button {
+                        text: root.confirm-action == "stop" ? T.get("detail.stop")
+                            : root.confirm-action == "restart" ? T.get("detail.restart")
+                            : root.confirm-action == "plugin-remove" ? T.get("confirm.remove")
+                            : root.confirm-action == "plugin-rollback" ? T.get("confirm.rollback")
+                            : T.get("confirm.discard_button");
+                        primary: true;
+                        clicked => {
+                            if (root.confirm-action == "stop" || root.confirm-action == "restart") {
+                                root.action(root.confirm-action);
+                            } else if (root.confirm-action == "plugin-remove") {
+                                root.plugin-op("remove", root.confirm-target);
+                            } else if (root.confirm-action == "plugin-rollback") {
+                                root.plugin-op("rollback", root.confirm-target);
+                            } else if (root.confirm-action == "discard") {
+                                root.edit-dirty = false;
+                                root.props-dirty = false;
+                                if (root.pending-select != "") {
+                                    root.do-select(root.pending-select, root.pending-select-name);
+                                } else if (root.pending-open != "") {
+                                    root.open-file(root.pending-open);
+                                } else {
+                                    root.load-props();
+                                }
+                                root.pending-select = "";
+                                root.pending-open = "";
+                            }
+                            root.confirm-action = "";
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------- create instance
+    if root.dialog == "create": DialogFrame {
+        box-width: 520px;
+        Text { text: T.get("create.title"); font-size: 16px; font-weight: 700; }
+        GridLayout {
+            spacing: 8px;
+            Row {
+                Text { text: T.get("create.source"); vertical-alignment: center; }
+                ComboBox {
+                    model: root.create-source-names;
+                    current-index <=> root.create-source;
+                    enabled: !root.create-busy;
+                    selected => { root.create-source-changed(root.create-source-ids[self.current-index]); }
+                }
+            }
+            Row {
+                Text { text: T.get("common.name"); vertical-alignment: center; }
+                LineEdit { text <=> root.create-name; placeholder-text: T.get("create.name_hint"); }
+            }
+            Row {
+                Text { text: T.get("create.core_jar"); vertical-alignment: center; }
+                ComboBox { model: root.core-names; current-index <=> root.create-core; }
+            }
+            Row {
+                Text { text: T.get("list.memory"); vertical-alignment: center; }
+                LineEdit { text <=> root.create-memory; placeholder-text: "2G, 1536M"; }
+            }
+            Row {
+                Text { text: T.get("create.port"); vertical-alignment: center; }
+                LineEdit { text <=> root.create-port; placeholder-text: T.get("create.port_hint"); }
+            }
+            Row {
+                Text { text: "Java"; vertical-alignment: center; }
+                ComboBox { model: [T.get("create.java_auto"), "8", "11", "17", "21", "25"]; current-index <=> root.create-java; }
+            }
+        }
+        CheckBox { text: T.get("create.autostart"); checked <=> root.create-autostart; }
+        if root.core-names.length == 0: Warning { text: T.get("create.no_core_jar"); }
+        if root.create-error != "": Warning { text: root.create-error; }
+        Text {
+            text: root.create-busy ? T.get("create.creating") : T.get("create.note");
+            wrap: word-wrap;
+            font-size: 11px;
+            color: Palette.foreground.transparentize(30%);
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: T.get("common.cancel"); enabled: !root.create-busy; clicked => { root.dialog = ""; } }
+            Button {
+                text: T.get("create.button");
+                primary: true;
+                enabled: !root.create-busy && root.create-source < root.create-source-ids.length && root.create-name != "" && root.create-core >= 0 && root.create-memory != "";
+                clicked => {
+                    root.create-instance(root.create-source-ids[root.create-source], root.create-name, root.core-names[root.create-core], root.create-memory,
+                        root.create-port, root.create-autostart,
+                        root.create-java == 0 ? "" : ["", "8", "11", "17", "21", "25"][root.create-java]);
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------- reset world
+    if root.dialog == "world-reset": DialogFrame {
+        Text { text: T.format("reset.title", ["name", root.selected-name]); font-size: 16px; font-weight: 700; }
+        Warning { text: T.get("reset.warning"); }
+        CheckBox { text: T.get("reset.whole"); checked <=> root.reset-whole; }
+        if !root.reset-whole: HorizontalLayout {
+            spacing: 12px;
+            padding-left: 24px;
+            CheckBox { text: T.get("reset.overworld"); checked <=> root.reset-overworld; }
+            CheckBox { text: T.get("reset.nether"); checked <=> root.reset-nether; }
+            CheckBox { text: T.get("reset.end"); checked <=> root.reset-end; }
+        }
+        if !root.reset-whole: Text {
+            text: T.get("reset.partial_note");
+            wrap: word-wrap;
+            font-size: 11px;
+            color: Palette.foreground.transparentize(30%);
+        }
+        if root.reset-whole: HorizontalLayout {
+            spacing: 8px;
+            CheckBox { text: T.get("reset.new_seed"); checked <=> root.reset-new-seed; }
+            LineEdit { enabled: root.reset-new-seed; text <=> root.reset-seed; placeholder-text: T.get("reset.seed_hint"); }
+        }
+        Text { text: T.format("confirm.type_name", ["name", root.selected-name]); wrap: word-wrap; }
+        LineEdit { text <=> root.typed-name; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: T.get("common.cancel"); clicked => { root.dialog = ""; } }
+            Button {
+                text: T.get("reset.button");
+                primary: true;
+                enabled: root.typed-name == root.selected-name && (root.reset-whole || root.reset-overworld || root.reset-nether || root.reset-end);
+                clicked => {
+                    root.reset-world(
+                        root.reset-whole ? "" : ((root.reset-overworld ? "overworld," : "") + (root.reset-nether ? "nether," : "") + (root.reset-end ? "end" : "")),
+                        root.reset-whole && root.reset-new-seed, root.reset-seed);
+                    root.dialog = "";
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------- delete instance
+    if root.dialog == "delete": DialogFrame {
+        Text { text: T.format("delete.title", ["name", root.selected-name]); font-size: 16px; font-weight: 700; }
+        Warning { text: T.get("delete.warning"); }
+        Text { text: T.format("confirm.type_name", ["name", root.selected-name]); wrap: word-wrap; }
+        LineEdit { text <=> root.typed-name; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: T.get("common.cancel"); clicked => { root.dialog = ""; } }
+            Button {
+                text: T.get("common.delete");
+                primary: true;
+                enabled: root.typed-name == root.selected-name;
+                clicked => {
+                    root.delete-instance();
+                    root.dialog = "";
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------- frame
+    if !WindowCtl.maximized: Rectangle {
+        border-width: 1px;
+        border-color: Palette.border;
+    }
+    // ---------------------------------------------------------- key passphrase
+    // Asked when a source's key is encrypted; kept in memory until the GUI closes, never saved.
+    if SettingsState.pass-source != "": DialogFrame {
+        box-width: 460px;
+        Text { text: T.get("pass.title"); font-size: 16px; font-weight: 700; }
+        Text { text: T.format("pass.body", ["source", SettingsState.pass-source-name]); wrap: word-wrap; }
+        Text { text: SettingsState.pass-key; font-family: "Consolas"; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+        if SettingsState.pass-wrong: Warning { text: T.get("conn.wrong_passphrase"); }
+        pass-edit := LineEdit {
+            text <=> SettingsState.passphrase;
+            input-type: password;
+            accepted => { SettingsState.passphrase-entered(); }
+        }
+        Text { text: T.get("pass.note"); font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button { text: T.get("common.cancel"); clicked => { SettingsState.passphrase-cancelled(); } }
+            Button {
+                text: T.get("conn.connect");
+                primary: true;
+                enabled: SettingsState.passphrase != "";
+                clicked => { SettingsState.passphrase-entered(); }
+            }
+        }
+        init => { pass-edit.focus(); }
+    }
+
+    if !WindowCtl.maximized: ResizeEdge {
+        x: root.edge; y: 0; width: root.width - 2 * root.edge; height: root.edge;
+        direction: 0; mouse-cursor: ns-resize;
+    }
+    if !WindowCtl.maximized: ResizeEdge {
+        x: root.edge; y: root.height - root.edge; width: root.width - 2 * root.edge; height: root.edge;
+        direction: 1; mouse-cursor: ns-resize;
+    }
+    if !WindowCtl.maximized: ResizeEdge {
+        x: 0; y: root.edge; width: root.edge; height: root.height - 2 * root.edge;
+        direction: 2; mouse-cursor: ew-resize;
+    }
+    if !WindowCtl.maximized: ResizeEdge {
+        x: root.width - root.edge; y: root.edge; width: root.edge; height: root.height - 2 * root.edge;
+        direction: 3; mouse-cursor: ew-resize;
+    }
+    if !WindowCtl.maximized: ResizeEdge {
+        x: 0; y: 0; width: root.edge; height: root.edge;
+        direction: 4; mouse-cursor: nwse-resize;
+    }
+    if !WindowCtl.maximized: ResizeEdge {
+        x: root.width - root.edge; y: 0; width: root.edge; height: root.edge;
+        direction: 5; mouse-cursor: nesw-resize;
+    }
+    if !WindowCtl.maximized: ResizeEdge {
+        x: 0; y: root.height - root.edge; width: root.edge; height: root.edge;
+        direction: 6; mouse-cursor: nesw-resize;
+    }
+    if !WindowCtl.maximized: ResizeEdge {
+        x: root.width - root.edge; y: root.height - root.edge; width: root.edge; height: root.edge;
+        direction: 7; mouse-cursor: nwse-resize;
+    }
+}

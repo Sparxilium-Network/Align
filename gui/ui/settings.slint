@@ -1,0 +1,690 @@
+// Settings: a page of the main window, picked in the title bar. Pages: Sources, with a tab per
+// source for Connection (0) and Core jars (1); Preferences (2), About (3).
+// Its state is the SettingsState global, so Rust sets it on the main window.
+import { Button, LineEdit, ComboBox, CheckBox, ScrollView, ListView, Palette } from "std-widgets.slint";
+import { Theme, AppearanceSync, T } from "theme.slint";
+import { SideScrollBar } from "scroll_bar.slint";
+
+export struct SourceRow {
+    id: string,
+    name: string,
+    address: string,
+    visible: bool,
+    // -1 not supported yet, 0 idle, 1 connecting, 2 connected, 3 failed
+    state: int,
+    color: color,
+}
+
+export struct CoreJarRow {
+    name: string,
+    // detected server (e.g. Folia 26.3) or the original file name
+    label: string,
+    size: string,
+    imported: string,
+}
+
+component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+    height: 34px;
+    border-radius: 5px;
+    background: root.selected ? Palette.selection-background.transparentize(55%) : ta.has-hover ? Palette.foreground.transparentize(90%) : transparent;
+    accessible-role: tab;
+    accessible-label: root.text;
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    Text {
+        x: 12px;
+        text: root.text;
+        vertical-alignment: center;
+        font-weight: root.selected ? 700 : Theme.font-weight;
+    }
+}
+
+component Heading inherits Text {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+component Label inherits Text {
+    width: 120px;
+    vertical-alignment: center;
+}
+
+component Hint inherits Text {
+    color: Theme.muted;
+    font-size: 12px;
+    wrap: word-wrap;
+}
+
+component Mono inherits Text {
+    font-family: "Consolas";
+    font-size: 12px;
+    wrap: word-wrap;
+}
+
+component Dot inherits Rectangle {
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+}
+
+export global SettingsState {
+    // 0 Connection, 1 Core jars, 2 Preferences, 3 About
+    in-out property <int> page;
+
+    // ------------------------------------------------------------ connection
+    // the sources; the one shown on the page (its form below and its core jars)
+    in property <[SourceRow]> sources;
+    in property <string> cur-source;
+    in-out property <string> src-name;
+    in-out property <bool> remove-pending;
+    callback pick-source(string);
+    callback add-source();
+    callback remove-source(string);
+    callback set-visible(string, bool);
+    callback save-source();
+    // the passphrase prompt: shown while pass-source is set
+    in-out property <string> pass-source;
+    in property <string> pass-source-name;
+    in property <string> pass-key;
+    in property <bool> pass-wrong;
+    callback passphrase-entered();
+    callback passphrase-cancelled();
+
+    in-out property <string> host;
+    in-out property <string> port;
+    in-out property <string> key-path;
+    in-out property <string> passphrase;
+    in property <[string]> key-labels;
+    in property <[string]> key-paths;
+    in-out property <int> key-index: -1;
+    // Text of the key list; set with key-index (the list keeps its own copy otherwise).
+    in-out property <string> key-label;
+    in property <string> key-info;
+    in property <bool> key-info-error;
+    in property <bool> key-encrypted;
+    in property <string> known-fingerprint;
+    // 0 not connected, 1 connecting, 2 connected, 3 failed
+    in property <int> conn-state;
+    in property <string> conn-text;
+    // Trust prompt: shown while trust-fingerprint is set; trust-old is set when the key changed.
+    in-out property <string> trust-fingerprint;
+    in property <string> trust-old;
+    callback connect();
+    callback disconnect();
+    callback browse-key();
+    callback rescan-keys();
+    callback key-path-edited();
+    // address or port typed: the trusted fingerprint shown belongs to the new pair
+    callback address-edited();
+    callback trust();
+    callback forget-fingerprint();
+
+    // core jars
+    in property <[CoreJarRow]> core-jars;
+    in property <string> core-message;
+    in property <bool> core-message-error;
+    in property <bool> core-busy;
+    in-out property <string> new-core-name;
+    in-out property <string> core-delete-pending;
+    callback refresh-core-jars();
+    // name ("" = from the file name); the file is chosen in a dialog
+    callback upload-core-jar(string);
+    callback delete-core-jar(string);
+    // Download from PaperMC: 0 Paper, 1 Folia, 2 Velocity; versions newest first, with a hint each.
+    in-out property <int> dl-project;
+    in property <[string]> dl-versions;
+    in property <[string]> dl-hints;
+    in-out property <int> dl-version;
+    in-out property <bool> dl-unstable;
+    in-out property <string> dl-name;
+    callback load-versions(int, bool);
+    // project, version, allow unstable, name ("" = default)
+    callback download-core(int, string, bool, string);
+
+    // ------------------------------------------------------------ preferences / about
+    in-out property <int> appearance;
+    in-out property <int> font;
+    in-out property <int> language;
+    callback prefs-changed();
+    in property <string> version;
+    in property <string> config-path;
+
+    out property <bool> connected: self.conn-state == 2;
+    out property <bool> connecting: self.conn-state == 1;
+
+}
+
+export component SettingsPage inherits Rectangle {
+    background: Palette.background;
+    // Clicks stop here instead of reaching the main view underneath.
+    TouchArea { }
+    property <bool> connected: SettingsState.connected;
+    property <bool> connecting: SettingsState.connecting;
+
+
+    HorizontalLayout {
+        // ------------------------------------------------------------ page list
+        Rectangle {
+            width: 180px;
+            background: Palette.alternate-background;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 2px;
+                alignment: start;
+                NavItem {
+                    text: T.get("settings.nav_sources");
+                    selected: SettingsState.page == 0 || SettingsState.page == 1;
+                    clicked => { SettingsState.page = 0; }
+                }
+                NavItem { text: T.get("settings.nav_preferences"); selected: SettingsState.page == 2; clicked => { SettingsState.page = 2; } }
+                NavItem { text: T.get("settings.nav_about"); selected: SettingsState.page == 3; clicked => { SettingsState.page = 3; } }
+            }
+        }
+
+        // ------------------------------------------------------------ sources
+        if SettingsState.page == 0 || SettingsState.page == 1: HorizontalLayout {
+          horizontal-stretch: 1;
+          // the source list
+          Rectangle {
+            width: 230px;
+            border-width: 1px;
+            border-color: Palette.border;
+            VerticalLayout {
+              padding: 6px;
+              spacing: 2px;
+              Text { text: T.get("source.list"); font-weight: 700; height: 26px; vertical-alignment: center; }
+              Hint { text: T.get("source.visible_hint"); }
+              ListView {
+                vertical-stretch: 1;
+                for src in SettingsState.sources: Rectangle {
+                  height: 44px;
+                  border-radius: 4px;
+                  background: src.id == SettingsState.cur-source ? Palette.selection-background.transparentize(55%) : sta.has-hover ? Palette.foreground.transparentize(92%) : transparent;
+                  sta := TouchArea { clicked => { SettingsState.pick-source(src.id); } }
+                  HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 4px;
+                    spacing: 6px;
+                    CheckBox {
+                      checked: src.visible;
+                      toggled => { SettingsState.set-visible(src.id, self.checked); }
+                    }
+                    Dot { background: src.color; y: (parent.height - self.height) / 2; }
+                    VerticalLayout {
+                      alignment: center;
+                      Text { text: src.name; overflow: elide; font-weight: 700; color: src.visible ? Palette.foreground : Theme.muted; }
+                      Text { text: src.address != "" ? src.address : T.get("source.no_address"); font-size: 11px; color: Theme.muted; overflow: elide; }
+                    }
+                  }
+                }
+              }
+              Button { text: T.get("source.add"); clicked => { SettingsState.add-source(); } }
+            }
+          }
+          if SettingsState.cur-source == "": Text {
+            horizontal-stretch: 1;
+            text: T.get("source.none");
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+          }
+          if SettingsState.cur-source != "": VerticalLayout {
+          horizontal-stretch: 1;
+          // tabs of the source
+          HorizontalLayout {
+            padding: 6px;
+            spacing: 4px;
+            alignment: start;
+            height: 44px;
+            NavItem {
+              width: 110px;
+              text: T.get("settings.nav_connection");
+              selected: SettingsState.page == 0;
+              clicked => { SettingsState.page = 0; }
+            }
+            NavItem {
+              width: 110px;
+              text: T.get("settings.nav_core_jars");
+              selected: SettingsState.page == 1;
+              clicked => {
+                SettingsState.page = 1;
+                if (root.connected) { SettingsState.refresh-core-jars(); }
+              }
+            }
+          }
+          Rectangle { height: 1px; background: Palette.border; }
+
+        // ------------------------------------------------------------ connection
+        if SettingsState.page == 0: HorizontalLayout {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            sv1 := ScrollView {
+                vertical-scrollbar-policy: always-off;
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    alignment: start;
+                    Heading { text: SettingsState.src-name != "" ? SettingsState.src-name : T.get("settings.nav_connection"); }
+                    Hint { text: T.get("conn.description"); }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Label { text: T.get("common.name"); }
+                        LineEdit {
+                            text <=> SettingsState.src-name;
+                            placeholder-text: T.get("source.name_hint");
+                            accepted => { SettingsState.save-source(); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Label { text: T.get("conn.address"); }
+                        LineEdit {
+                            text <=> SettingsState.host;
+                            placeholder-text: "192.168.1.10";
+                            enabled: !root.connected && !root.connecting;
+                            accepted => { SettingsState.connect(); }
+                            edited => { SettingsState.address-edited(); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Label { text: T.get("conn.port"); }
+                        LineEdit {
+                            width: 110px;
+                            text <=> SettingsState.port;
+                            placeholder-text: "3320";
+                            input-type: number;
+                            enabled: !root.connected && !root.connecting;
+                            edited => { SettingsState.address-edited(); }
+                        }
+                        Rectangle { }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Label { text: T.get("conn.private_key"); }
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: SettingsState.key-labels;
+                            current-index <=> SettingsState.key-index;
+                            current-value <=> SettingsState.key-label;
+                            enabled: !root.connected && !root.connecting && SettingsState.key-labels.length > 0;
+                            selected => {
+                                SettingsState.key-path = SettingsState.key-paths[self.current-index];
+                                SettingsState.key-path-edited();
+                            }
+                        }
+                        Button {
+                            text: T.get("conn.browse");
+                            enabled: !root.connected && !root.connecting;
+                            clicked => { SettingsState.browse-key(); }
+                        }
+                        Button {
+                            text: T.get("conn.rescan");
+                            enabled: !root.connected && !root.connecting;
+                            clicked => { SettingsState.rescan-keys(); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Label { text: ""; }
+                        LineEdit {
+                            text <=> SettingsState.key-path;
+                            placeholder-text: T.get("conn.key_path_hint");
+                            font-family: "Consolas";
+                            enabled: !root.connected && !root.connecting;
+                            edited => { SettingsState.key-path-edited(); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Label { text: ""; }
+                        Hint {
+                            text: SettingsState.key-info;
+                            color: SettingsState.key-info-error ? Theme.error : Theme.muted;
+                        }
+                    }
+                    if SettingsState.key-encrypted: HorizontalLayout {
+                        spacing: 8px;
+                        Label { text: ""; }
+                        Hint { text: T.get("conn.passphrase_asked"); }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Label { text: T.get("conn.host_key"); }
+                        Mono {
+                            text: SettingsState.known-fingerprint != "" ? SettingsState.known-fingerprint : T.get("conn.host_key_untrusted");
+                            color: SettingsState.known-fingerprint != "" ? Palette.foreground : Theme.muted;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        Button {
+                            text: T.get("conn.forget");
+                            enabled: SettingsState.known-fingerprint != "" && !root.connected && !root.connecting;
+                            clicked => { SettingsState.forget-fingerprint(); }
+                        }
+                    }
+                    Rectangle { height: 1px; background: Palette.border; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Dot {
+                            y: (parent.height - self.height) / 2;
+                            background: root.connected ? Theme.ok : root.connecting ? Theme.warn : SettingsState.conn-state == 3 ? Theme.error : #b0b0b0;
+                        }
+                        Text {
+                            text: SettingsState.conn-text;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                            color: SettingsState.conn-state == 3 ? Theme.error : Palette.foreground;
+                        }
+                        Button {
+                            text: T.get("common.save");
+                            enabled: !root.connected && !root.connecting;
+                            clicked => { SettingsState.save-source(); }
+                        }
+                        if !root.connected: Button {
+                            text: T.get("conn.connect");
+                            primary: true;
+                            enabled: !root.connecting;
+                            clicked => { SettingsState.connect(); }
+                        }
+                        if root.connected: Button {
+                            text: T.get("conn.disconnect");
+                            clicked => { SettingsState.disconnect(); }
+                        }
+                    }
+                    Rectangle { height: 1px; background: Palette.border; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: end;
+                        if SettingsState.remove-pending: Text {
+                            text: T.format("source.remove_confirm", ["name", SettingsState.src-name]);
+                            color: Theme.error;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                        }
+                        if SettingsState.remove-pending: Button {
+                            text: T.get("common.cancel");
+                            clicked => { SettingsState.remove-pending = false; }
+                        }
+                        Button {
+                            text: T.get("source.remove");
+                            clicked => {
+                                if (SettingsState.remove-pending) {
+                                    SettingsState.remove-pending = false;
+                                    SettingsState.remove-source(SettingsState.cur-source);
+                                } else {
+                                    SettingsState.remove-pending = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            SideScrollBar {
+                content-height: sv1.content-height;
+                visible-height: sv1.visible-height;
+                value <=> sv1.content-y;
+            }
+        }
+
+        // ------------------------------------------------------------ core jars
+        if SettingsState.page == 1: HorizontalLayout {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            sv3 := ScrollView {
+                vertical-scrollbar-policy: always-off;
+              horizontal-stretch: 1;
+              VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                alignment: start;
+                Heading { text: T.get("settings.nav_core_jars"); }
+                Hint { text: T.get("core.description"); }
+                if !root.connected: Text {
+                    text: T.get("core.connect_first");
+                    color: Theme.muted;
+                }
+                Text { text: T.get("core.download_title"); font-weight: 700; }
+                Hint { text: T.get("core.download_hint"); }
+                HorizontalLayout {
+                    spacing: 8px;
+                    ComboBox {
+                        width: 120px;
+                        model: ["Paper", "Folia", "Velocity"];
+                        current-index <=> SettingsState.dl-project;
+                        enabled: root.connected && !SettingsState.core-busy;
+                        selected => {
+                            SettingsState.dl-version = 0;
+                            SettingsState.load-versions(SettingsState.dl-project, SettingsState.dl-unstable);
+                        }
+                    }
+                    ComboBox {
+                        horizontal-stretch: 1;
+                        model: SettingsState.dl-versions;
+                        current-index <=> SettingsState.dl-version;
+                        enabled: root.connected && !SettingsState.core-busy && SettingsState.dl-versions.length > 0;
+                    }
+                    Button {
+                        text: T.get("core.download");
+                        primary: true;
+                        enabled: root.connected && !SettingsState.core-busy && SettingsState.dl-versions.length > 0;
+                        clicked => {
+                            SettingsState.download-core(SettingsState.dl-project, SettingsState.dl-versions[SettingsState.dl-version],
+                                SettingsState.dl-unstable, SettingsState.dl-name);
+                        }
+                    }
+                }
+                if SettingsState.dl-hints.length > SettingsState.dl-version: Hint { text: SettingsState.dl-hints[SettingsState.dl-version]; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    CheckBox {
+                        text: T.get("core.allow_unstable");
+                        checked <=> SettingsState.dl-unstable;
+                        enabled: root.connected && !SettingsState.core-busy;
+                        toggled => {
+                            SettingsState.dl-version = 0;
+                            SettingsState.load-versions(SettingsState.dl-project, SettingsState.dl-unstable);
+                        }
+                    }
+                    LineEdit {
+                        text <=> SettingsState.dl-name;
+                        placeholder-text: T.get("core.download_name_hint");
+                        enabled: root.connected && !SettingsState.core-busy;
+                    }
+                }
+                Rectangle { height: 1px; background: Palette.border; }
+                Text { text: T.get("core.upload_title"); font-weight: 700; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LineEdit {
+                        text <=> SettingsState.new-core-name;
+                        placeholder-text: T.get("core.name_hint");
+                        enabled: root.connected && !SettingsState.core-busy;
+                    }
+                    Button {
+                        text: T.get("core.upload");
+                        primary: true;
+                        enabled: root.connected && !SettingsState.core-busy;
+                        clicked => { SettingsState.upload-core-jar(SettingsState.new-core-name); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: T.get("common.name"); width: 170px; font-weight: 700; }
+                    Text { text: T.get("common.file"); width: 170px; font-weight: 700; }
+                    Text { text: T.get("core.col_size"); width: 70px; font-weight: 700; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        text: T.get("common.refresh");
+                        enabled: root.connected && !SettingsState.core-busy;
+                        clicked => { SettingsState.refresh-core-jars(); }
+                    }
+                }
+                if root.connected && SettingsState.core-jars.length == 0: Text {
+                    text: T.get("core.empty");
+                    color: Theme.muted;
+                }
+                for j in SettingsState.core-jars: HorizontalLayout {
+                    padding-top: 3px;
+                    padding-bottom: 3px;
+                    spacing: 8px;
+                    Text { text: j.name; width: 170px; vertical-alignment: center; overflow: elide; }
+                    Text { text: j.label; width: 170px; vertical-alignment: center; overflow: elide; color: Theme.muted; }
+                    Text { text: j.size; width: 70px; vertical-alignment: center; color: Theme.muted; }
+                    if SettingsState.core-delete-pending != j.name: Rectangle { horizontal-stretch: 1; }
+                    if SettingsState.core-delete-pending != j.name: Button {
+                        text: T.get("detail.delete");
+                        enabled: root.connected && !SettingsState.core-busy;
+                        clicked => { SettingsState.core-delete-pending = j.name; }
+                    }
+                    if SettingsState.core-delete-pending == j.name: Text {
+                        text: T.get("core.delete_prompt");
+                        color: Theme.error;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                    }
+                    if SettingsState.core-delete-pending == j.name: Button {
+                        text: T.get("common.cancel");
+                        clicked => { SettingsState.core-delete-pending = ""; }
+                    }
+                    if SettingsState.core-delete-pending == j.name: Button {
+                        text: T.get("common.delete");
+                        primary: true;
+                        enabled: !SettingsState.core-busy;
+                        clicked => {
+                            SettingsState.delete-core-jar(j.name);
+                            SettingsState.core-delete-pending = "";
+                        }
+                    }
+                }
+                Text {
+                    text: SettingsState.core-message;
+                    color: SettingsState.core-message-error ? Theme.error : Theme.muted;
+                    wrap: word-wrap;
+                }
+              }
+            }
+            SideScrollBar {
+                content-height: sv3.content-height;
+                visible-height: sv3.visible-height;
+                value <=> sv3.content-y;
+            }
+        }
+          }
+        }
+
+        // ------------------------------------------------------------ preferences
+        if SettingsState.page == 2: VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 16px;
+            spacing: 10px;
+            alignment: start;
+            Heading { text: T.get("settings.nav_preferences"); }
+            HorizontalLayout {
+                spacing: 8px;
+                Label { text: T.get("prefs.appearance"); }
+                ComboBox {
+                    model: [T.get("prefs.follow_system"), T.get("prefs.light"), T.get("prefs.dark")];
+                    current-index <=> SettingsState.appearance;
+                    selected => { SettingsState.prefs-changed(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Label { text: T.get("prefs.font"); }
+                ComboBox {
+                    model: ["Noto Sans TC", T.get("prefs.font_noto_bold"), T.get("prefs.font_system")];
+                    current-index <=> SettingsState.font;
+                    selected => { SettingsState.prefs-changed(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Label { text: T.get("prefs.language"); }
+                ComboBox {
+                    model: [T.get("prefs.follow_system"), "繁體中文", "English"];
+                    current-index <=> SettingsState.language;
+                    selected => { SettingsState.prefs-changed(); }
+                }
+            }
+            Hint { text: T.get("prefs.saved_note"); }
+        }
+
+        // ------------------------------------------------------------ about
+        if SettingsState.page == 3: VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 16px;
+            spacing: 10px;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                Image {
+                    width: 48px;
+                    height: 48px;
+                    source: @image-url("../assets/icons/align-256.png");
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Heading { text: "Align"; }
+                    Text { text: T.format("about.version", ["version", SettingsState.version]); color: Theme.muted; }
+                }
+            }
+            Text { text: T.get("about.description"); wrap: word-wrap; }
+            Hint { text: T.get("about.settings_file"); }
+            Mono { text: SettingsState.config-path; }
+            Hint { text: T.get("about.license"); }
+        }
+    }
+
+    // ---------------------------------------------------------------- trust prompt
+    if SettingsState.trust-fingerprint != "": Rectangle {
+        background: #00000080;
+        TouchArea { }
+        Rectangle {
+            width: min(560px, root.width - 40px);
+            height: min(layout.preferred-height, root.height - 40px);
+            background: Palette.background;
+            border-radius: 8px;
+            layout := VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+                Heading {
+                    text: SettingsState.trust-old == "" ? T.get("trust.first_title") : T.get("trust.changed_title");
+                    color: SettingsState.trust-old == "" ? Palette.foreground : Theme.error;
+                }
+                Text {
+                    wrap: word-wrap;
+                    text: SettingsState.trust-old == ""
+                        ? T.get("trust.first_body")
+                        : T.get("trust.changed_body");
+                }
+                if SettingsState.trust-old != "": Text { text: T.get("trust.trusted_until_now"); color: Theme.muted; }
+                if SettingsState.trust-old != "": Mono { text: SettingsState.trust-old; }
+                Text { text: T.get("trust.shown_now"); color: Theme.muted; }
+                Mono { text: SettingsState.trust-fingerprint; font-size: 14px; font-weight: 700; }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    Button {
+                        text: T.get("common.cancel");
+                        clicked => { SettingsState.trust-fingerprint = ""; }
+                    }
+                    Button {
+                        text: SettingsState.trust-old == "" ? T.get("trust.trust_connect") : T.get("trust.trust_new");
+                        primary: true;
+                        clicked => { SettingsState.trust(); }
+                    }
+                }
+            }
+        }
+    }
+}

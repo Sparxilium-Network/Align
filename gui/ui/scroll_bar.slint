@@ -1,0 +1,74 @@
+// Vertical scroll bar placed beside a ScrollView / ListView (not over its content) and always
+// shown, unlike the Fluent one that overlays the content as a thin line until hovered.
+// Use with the view's own bar off:
+//     HorizontalLayout {
+//         sv := ListView { vertical-scrollbar-policy: always-off; ... }
+//         SideScrollBar { content-height: sv.content-height; visible-height: sv.visible-height; value <=> sv.content-y; }
+//     }
+import { Palette } from "std-widgets.slint";
+
+export component SideScrollBar inherits Rectangle {
+    in property <length> content-height;
+    in property <length> visible-height;
+    // The view's content-y: 0 at the top, negative further down.
+    in-out property <length> value;
+    // After the user moved the view with the bar.
+    callback scrolled();
+
+    property <length> maximum: max(0px, root.content-height - root.visible-height);
+    property <bool> can-scroll: root.maximum > 0.5px;
+    // Thumb drag: where it started.
+    property <length> press-y;
+    property <length> press-offset;
+    property <bool> dragging;
+
+    function move-to(offset: length) {
+        root.value = -max(0px, min(root.maximum, offset));
+        root.scrolled();
+    }
+
+    width: 12px;
+    background: Palette.alternate-background;
+    border-width: 1px;
+    border-color: Palette.border;
+
+    thumb := Rectangle {
+        visible: root.can-scroll;
+        x: 3px;
+        width: parent.width - 6px;
+        height: root.can-scroll ? max(24px, min(parent.height, parent.height * root.visible-height / root.content-height)) : 0px;
+        y: root.can-scroll ? (parent.height - self.height) * (-root.value / root.maximum) : 0px;
+        border-radius: 3px;
+        background: root.dragging || ta.has-hover ? Palette.foreground.transparentize(40%) : Palette.foreground.transparentize(65%);
+    }
+
+    ta := TouchArea {
+        enabled: root.can-scroll;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                if self.mouse-y >= thumb.y && self.mouse-y <= thumb.y + thumb.height {
+                    root.dragging = true;
+                    root.press-y = self.mouse-y;
+                    root.press-offset = -root.value;
+                } else {
+                    // A click on the track moves one page towards it.
+                    root.move-to(-root.value + (self.mouse-y < thumb.y ? -1 : 1) * root.visible-height);
+                }
+            } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                root.dragging = false;
+            }
+        }
+        moved => {
+            if root.dragging && self.pressed && root.height > thumb.height {
+                root.move-to(root.press-offset + (self.mouse-y - root.press-y) * root.maximum / (root.height - thumb.height));
+            }
+        }
+        scroll-event(e) => {
+            if e.delta-y != 0 {
+                root.move-to(-root.value - e.delta-y);
+                return accept;
+            }
+            reject
+        }
+    }
+}

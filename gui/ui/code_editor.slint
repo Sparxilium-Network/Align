@@ -1,0 +1,150 @@
+// Text editor for config files with syntax colors.
+//
+// A TextInput does the editing (cursor, selection, IME, undo) and lies over a StyledText that
+// draws the same text in colors, made in Rust from the text (see src/highlight.rs). Both use the
+// same font, so every glyph of the colored copy sits exactly under the glyph of the input, which
+// is then drawn (almost) transparent; its cursor would be too, so one is drawn here.
+// The colors only show while `colored-source` is the text as it is now: while typing, and while
+// an IME composition is open, the input draws its own text until Rust has made new colors.
+import { ScrollView, Palette } from "std-widgets.slint";
+import { SideScrollBar } from "scroll_bar.slint";
+import { T } from "theme.slint";
+
+export component CodeEditor inherits Rectangle {
+    in-out property <string> text <=> ti.text;
+    in property <bool> enabled <=> ti.enabled;
+    // The colored text and the text it was made from (empty: no colors).
+    in property <styled-text> colored;
+    in property <string> colored-source;
+    out property <bool> has-focus: ti.has-focus;
+    // Typed, pasted, cut or undone by the user.
+    callback edited();
+    // The text changed in any way (also when set from Rust), so new colors are needed.
+    callback text-changed();
+
+    // Focuses the editor and selects from `anchor` to `focus` (byte offsets; equal: moves the
+    // cursor) whenever the serial changes; used by the review captures.
+    in property <{anchor: int, focus: int, serial: int}> select-request;
+    changed select-request => {
+        ti.focus();
+        ti.set-selection-offsets(root.select-request.anchor, root.select-request.focus);
+    }
+
+    property <bool> show-colors: root.colored-source != "" && root.colored-source == ti.text && ti.preedit-text == "";
+    property <length> line-height: ti.font-metrics.ascent - ti.font-metrics.descent;
+    property <length> caret-x;
+    property <length> caret-y;
+    property <bool> blink-on: true;
+
+    forward-focus: ti;
+    background: Palette.control-background;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: ti.has-focus ? Palette.accent-background : Palette.border;
+
+    ContextMenuArea {
+        enabled: root.enabled;
+        Menu {
+            MenuItem {
+                title: T.get("editor.undo");
+                activated => { ti.undo(); }
+            }
+            MenuItem {
+                title: T.get("editor.redo");
+                activated => { ti.redo(); }
+            }
+            MenuSeparator { }
+            MenuItem {
+                title: T.get("editor.cut");
+                enabled: ti.has-selection;
+                activated => { ti.cut(); }
+            }
+            MenuItem {
+                title: T.get("console.copy");
+                enabled: ti.has-selection;
+                activated => { ti.copy(); }
+            }
+            MenuItem {
+                title: T.get("editor.paste");
+                activated => { ti.paste(); }
+            }
+            MenuItem {
+                title: T.get("console.select_all");
+                enabled: ti.text != "";
+                activated => { ti.select-all(); }
+            }
+        }
+        HorizontalLayout {
+            padding: 1px;
+            sv := ScrollView {
+                vertical-scrollbar-policy: always-off;
+                content-width: max(self.visible-width, ti.preferred-width + 8px);
+                content-height: max(self.visible-height, ti.preferred-height + 8px);
+                StyledText {
+                    x: ti.x;
+                    y: ti.y;
+                    // Wider than any line, so it never wraps.
+                    width: ti.width + 200px;
+                    visible: root.show-colors;
+                    text: root.colored;
+                    default-color: Palette.foreground;
+                    default-font-family: "Consolas";
+                    default-font-size: 12px;
+                }
+                ti := TextInput {
+                    x: 6px;
+                    y: 4px;
+                    width: max(sv.visible-width - 12px, self.preferred-width);
+                    height: max(sv.visible-height - 8px, self.preferred-height);
+                    single-line: false;
+                    wrap: no-wrap;
+                    font-family: "Consolas";
+                    font-size: 12px;
+                    // Not fully transparent: a transparent text color makes Slint skip drawing the input,
+                    // the selection included.
+                    color: root.show-colors ? #00000001 : (root.enabled ? Palette.foreground : Palette.foreground.transparentize(50%));
+                    selection-background-color: Palette.selection-background;
+                    selection-foreground-color: Palette.selection-foreground;
+                    page-height: sv.visible-height;
+                    edited => { root.edited(); }
+                    changed text => { root.text-changed(); }
+                    cursor-position-changed(p) => {
+                        root.caret-x = p.x;
+                        root.caret-y = p.y;
+                        root.blink-on = true;
+                        // Keep the cursor in view.
+                        if (p.x + self.x + sv.content-x < 0px) {
+                            sv.content-x = min(0px, -(p.x + self.x) + 8px);
+                        } else if (p.x + self.x + sv.content-x > sv.visible-width - 8px) {
+                            sv.content-x = min(0px, max(sv.visible-width - sv.content-width, sv.visible-width - 8px - p.x - self.x));
+                        }
+                        if (p.y + self.y + sv.content-y < 0px) {
+                            sv.content-y = min(0px, -(p.y + self.y));
+                        } else if (p.y + self.y + sv.content-y > sv.visible-height - root.line-height) {
+                            sv.content-y = min(0px, max(sv.visible-height - sv.content-height, sv.visible-height - root.line-height - p.y - self.y));
+                        }
+                    }
+                }
+                Rectangle {
+                    visible: root.show-colors && ti.has-focus && !ti.has-selection && root.blink-on;
+                    x: ti.x + root.caret-x;
+                    y: ti.y + root.caret-y;
+                    width: max(1px, ti.text-cursor-width);
+                    height: root.line-height;
+                    background: Palette.foreground;
+                }
+            }
+            SideScrollBar {
+                content-height: sv.content-height;
+                visible-height: sv.visible-height;
+                value <=> sv.content-y;
+            }
+        }
+    }
+
+    Timer {
+        interval: 530ms;
+        running: ti.has-focus;
+        triggered => { root.blink-on = !root.blink-on; }
+    }
+}

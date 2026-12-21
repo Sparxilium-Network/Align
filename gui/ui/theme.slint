@@ -1,0 +1,56 @@
+// Globals shared by the main window's files.
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    // 0 follows the system, 1 light, 2 dark.
+    in property <int> appearance;
+    // 0 Noto Sans TC, 1 Noto Sans TC bold, 2 the system font.
+    in property <int> font;
+    out property <string> font-family: root.font == 2 ? "" : "Noto Sans TC";
+    out property <int> font-weight: root.font == 1 ? 700 : 400;
+    out property <color> muted: Palette.foreground.transparentize(35%);
+    out property <color> error: #d04040;
+    out property <color> ok: #3cb371;
+    out property <color> warn: #d09020;
+}
+
+// Text of the window (as in MISF): keys of gui/locales/*.json, looked up in Rust.
+// T.format takes names and values in turn: T.format("confirm.stop", ["name", root.selected]).
+export global T {
+    // Index of i18n::Language: 0 zh-TW, 1 en-US.
+    in property <int> language;
+    pure callback lookup(key: string, language: int) -> string;
+    pure callback lookup-format(key: string, language: int, args: [string]) -> string;
+    public pure function get(key: string) -> string {
+        return self.lookup(key, self.language);
+    }
+    public pure function format(key: string, args: [string]) -> string {
+        return self.lookup-format(key, self.language, args);
+    }
+}
+
+// Applies Theme.appearance to the style's palette; placed once in each window.
+export component AppearanceSync {
+    width: 0;
+    height: 0;
+    property <int> appearance: Theme.appearance;
+    function apply() {
+        Palette.color-scheme = self.appearance == 1 ? ColorScheme.light
+            : self.appearance == 2 ? ColorScheme.dark : ColorScheme.unknown;
+    }
+    init => { self.apply(); }
+    changed appearance => { self.apply(); }
+}
+
+// Window operations of the frameless main window, done in Rust (winit).
+// resize directions: 0 top, 1 bottom, 2 left, 3 right, 4 top-left, 5 top-right, 6 bottom-left, 7 bottom-right.
+export global WindowCtl {
+    in property <bool> maximized;
+    callback drag();
+    callback minimize();
+    callback toggle-maximize();
+    callback close();
+    callback resize(int);
+    // 0 the instances, 1 the settings (picked in the title bar)
+    in-out property <int> view;
+}
