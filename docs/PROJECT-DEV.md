@@ -1,0 +1,76 @@
+# Align developer guide
+
+> Last modified: 2026-12-22 | Base commit: `9cc7a05`
+
+[繁體中文](zh-tw/PROJECT-DEV.md)
+
+Entry point for developers. Deployment is in [DEPLOY.md](DEPLOY.md).
+
+## Layout
+
+| Folder | What |
+|---|---|
+| `agent/` | `align-agent`, Rust. Runs in Docker on each host and is the parent process of every Minecraft server there. |
+| `gui/` | `align-gui`, Rust + Slint desktop app. Connects to any number of agents. |
+| `deploy/` | `docker-compose.yml`, `setup.sh`, `align-import.sh`, `.env.example` |
+| `docs/` | Public documentation (English; `docs/zh-tw/` has the Traditional Chinese copies) |
+
+The agent and the GUI are separate crates without a shared workspace. Both started as copies
+of ABMPT-MCP and ABMPT-GUI.
+
+## How it works
+
+```
+GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, host network)
+                                                           ├─ java -jar … (server A)
+                                                           └─ java -jar … (server B)
+```
+
+- **One agent per host, all servers as children.** The agent knows when a server finished
+  booting (`Done (` in its output), stops it with `stop` on stdin and kills it after a timeout,
+  and writes console commands to stdin. Restarting the agent stops its servers.
+- **SSH only.** Public-key login (Ed25519, ECDSA P-384/P-521). Key exchange is
+  `mlkem768x25519-sha256` only. Shell, exec, pty and forwarding are refused. Tools are MCP
+  JSON-RPC (rmcp) over the `align-rpc` subsystem. Jars go up over `align-upload`; staged files
+  come down over `align-download`.
+- **Admin keys are read-only.** `ALIGN_ADMIN_KEYS` points into a root-owned host folder
+  mounted read-only. The agent and every plugin run as uid 10001 and cannot add a key. The
+  agent's own SSH host key is in `/data/ssh`: a plugin that reads it could impersonate the
+  agent to a GUI on the same network path, but could not log in.
+- **Hands off the server settings.** No port allocation, no managed `server.properties` keys,
+  no RCON. `properties_set` validates values but owns no key. The port shown in the GUI is read
+  from the server's own config, and the player count comes from a Server List Ping to it.
+- **Import by rename.** `align-import.sh` runs on the host as root, checks the server is not
+  running, and renames the folder into `/srv/align/instances/<name>` with `rename(2)` (so it
+  fails with EXDEV instead of copying across filesystems). Then it runs
+  `align-agent adopt <name>` in the container, which writes `meta/<name>.json`. The running
+  agent picks up new meta files whenever it lists instances.
+
+## Agent modules (`agent/src`)
+
+| Module | Role |
+|---|---|
+| `main.rs` | `serve`, `adopt`, `fingerprint` subcommands; shutdown stops every server |
+| `config.rs` | `ALIGN_*` settings and the data folder layout |
+| `ssh.rs` | SSH server, admin keys, the three subsystems |
+| `mcp.rs` | Tool definitions (`AlignRpc`) and the audit wrapper |
+| `instance/mod.rs` | Instance registry, create/adopt/update/delete, start/stop, console |
+| `instance/process.rs` | Child process, output capture, ready and exit detection |
+| `instance/{files,properties,plugins,world,download,stats}.rs` | File tools, typed server.properties, plugin deploy/rollback, world reset, staged downloads, /proc usage |
+| `slp.rs` | Server List Ping (player count) |
+| `fill.rs`, `java.rs` | PaperMC downloads; Adoptium Java downloads (SHA-256 and GPG checked) |
+| `store.rs`, `upload.rs` | Core jar store, upload and download staging |
+| `audit.rs`, `redact.rs` | Audit log; output scrubbing hook |
+
+## Build and test
+
+Cargo writes build output where `.cargo/config.toml` says (not tracked by git; a local
+setting). Without it, output goes to each crate's `target/`.
+
+```sh
+cd agent && cargo test && cargo clippy --all-targets
+cd gui   && cargo test && cargo clippy --all-targets
+```
+
+The agent's SSH tests start a real SSH server on 127.0.0.1 and talk to it as the GUI does.
+The Docker image is built by `deploy/setup.sh` (`docker compose up -d --build`).

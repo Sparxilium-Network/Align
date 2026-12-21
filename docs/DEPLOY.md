@@ -1,0 +1,91 @@
+# Deploying the Align agent
+
+> Last modified: 2026-12-22 | Base commit: `9cc7a05`
+
+[繁體中文](zh-tw/DEPLOY.md)
+
+One agent runs on each host that runs Minecraft servers. It is a Docker container that starts
+every server of that host as its own child process, and the Align GUI connects to it over SSH.
+The agent never assigns ports and never rewrites server settings: a server listens where its
+own `server.properties` or `velocity.toml` says, exactly as when you started it from a shell.
+
+## Requirements
+
+- Linux with Docker Engine and the Compose plugin. On Ubuntu:
+  `sudo apt-get install -y docker.io docker-compose-v2`
+- About 2 GB free for the image build, plus the servers' own space.
+
+## Install
+
+```sh
+git clone <this repository> align
+cd align/deploy
+sudo ./setup.sh
+```
+
+`setup.sh` asks for:
+
+| Question | Default | Notes |
+|---|---|---|
+| Data folder | `/srv/align` | Every instance, jar, backup and Java runtime. Put it on the disk that holds your existing servers, so they can be moved in without copying. |
+| GUI address | `0.0.0.0:3320` | SSH listen address. The container uses the host network, so prefer the LAN or VPN address of the host. |
+| Minecraft EULA | no | Needed only to create new servers. Imported servers keep their own `eula.txt`. |
+| Admin keys | – | Paste the GUI's public key (Ed25519, ECDSA P-384 or P-521). The GUI shows it under Settings > Connections. |
+
+It writes `deploy/.env` and `/etc/align/admin_keys` (owned by root, mounted read-only into the
+container), gives the data folder to uid 10001, builds the image and starts the container. At
+the end it prints the SSH host key fingerprint: compare it with the one the GUI shows on the
+first connection.
+
+After `git pull`: `sudo ./setup.sh upgrade` (keeps every setting, rebuilds, restarts).
+Restarting or upgrading the agent stops and restarts the servers it runs.
+
+## Moving existing servers in
+
+Stop the server first, then:
+
+```sh
+sudo ./align-import.sh /home/mc/lobby lobby
+```
+
+- The folder is **moved** (renamed) to `<data>/instances/lobby/`. A rename takes the same time
+  for 1 MB or 300 GB; nothing is copied.
+- A rename only works inside one filesystem. When the folder is on another disk, partition,
+  btrfs subvolume or ZFS dataset, the script stops and changes nothing. Either set the data
+  folder to that disk (`sudo ./setup.sh`), or run it again with `--allow-copy`: it shows the
+  size and free space, asks, copies, and deletes the original only after a complete copy.
+- The server's jar is found in the folder (exactly one Paper, Folia or Velocity jar), or name it
+  with `--jar paper.jar`. `--memory 4G` sets the heap (default 2G); `--java 21` picks a Java
+  version (default: the one the jar's Minecraft version needs, downloaded from Adoptium if
+  missing).
+- Ownership changes to uid 10001. Nothing inside the folder is edited.
+
+## Network
+
+- The servers bind host ports directly. Your firewall rules apply as before.
+- Backends behind a proxy usually use `online-mode=false`. Bind them to a private address
+  (`server-ip`) or firewall their ports so only the proxy can reach them.
+- Expose the GUI port (3320) only to the networks your admins use.
+- RCON is not needed: the console goes through the server's standard input. If you enable it
+  anyway, firewall its port.
+
+## Leaving Align
+
+Every instance is a normal server folder: `<data>/instances/<name>/` with its jar (imported
+servers) or with the jar in `<data>/jars/` (servers created by Align). To run one without Align,
+stop the container, move the folder out, `chown` it to your user, and start it with
+`java -Xmx2G -jar <jar> --nogui` as before.
+
+## Files
+
+| Path | Content |
+|---|---|
+| `deploy/.env` | Settings written by setup.sh (not tracked by git) |
+| `/etc/align/admin_keys` | GUI admin keys (root, read-only in the container) |
+| `<data>/instances/<name>/` | Server folders |
+| `<data>/meta/<name>.json` | Per-instance settings (jar, memory, Java, autostart) |
+| `<data>/jars/` | Core jars downloaded from PaperMC or uploaded |
+| `<data>/java/` | Java runtimes downloaded from Adoptium |
+| `<data>/backups/` | Backups made before file edits, plugin changes and world resets |
+| `<data>/ssh/host_ed25519` | The agent's SSH host key |
+| `<data>/audit/audit.jsonl` | What each admin changed |

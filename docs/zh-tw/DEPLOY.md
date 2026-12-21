@@ -1,0 +1,97 @@
+# 部署 Align agent
+
+> 最後修改：2026-12-22 ｜ 基於 commit：`9cc7a05`
+
+[English](../DEPLOY.md)
+
+每台跑 Minecraft 伺服器的主機上，各跑一個 agent。agent 是一個 Docker 容器，那台主機的每個伺服器都由它啟動，是它的子行程；Align GUI 透過 SSH 連到它。
+
+agent 不分配埠，也不改寫伺服器設定。伺服器的監聽位址，就是它自己的 `server.properties` 或 `velocity.toml` 裡寫的，跟你從 shell 直接啟動時完全一樣。
+
+## 需求
+
+- Linux，安裝 Docker Engine 和 Compose 外掛。Ubuntu 上執行：
+  `sudo apt-get install -y docker.io docker-compose-v2`
+- 建置映像檔需要約 2 GB 空間，另外加上伺服器本身需要的空間。
+
+## 安裝
+
+```sh
+git clone <本儲存庫> align
+cd align/deploy
+sudo ./setup.sh
+```
+
+`setup.sh` 會詢問以下項目：
+
+| 問題 | 預設值 | 說明 |
+|---|---|---|
+| 資料資料夾 | `/srv/align` | 所有實例、jar、備份和 Java 都放在這裡。請放在既有伺服器所在的同一顆硬碟，匯入時才不必複製。 |
+| GUI 位址 | `0.0.0.0:3320` | SSH 監聽位址。容器使用主機網路，建議填主機的區網或 VPN 位址。 |
+| Minecraft EULA | 否 | 只有新建伺服器時需要。匯入的伺服器沿用它自己的 `eula.txt`。 |
+| 管理員金鑰 | – | 貼上 GUI 的公鑰，支援 Ed25519、ECDSA P-384 或 P-521。公鑰可在 GUI 的「設定 > 連線」找到。 |
+
+腳本完成的事：
+
+- 寫入 `deploy/.env`。
+- 寫入 `/etc/align/admin_keys`。這個檔案由 root 擁有，以唯讀方式掛進容器。
+- 把資料資料夾交給 uid 10001。
+- 建置映像檔並啟動容器。
+
+最後會印出 SSH 主機金鑰指紋。第一次連線時，請和 GUI 顯示的指紋比對。
+
+`git pull` 之後執行 `sudo ./setup.sh upgrade`：保留所有設定，重新建置後重啟。
+
+重啟或升級 agent 時，它管理的伺服器會先停止，之後再重新啟動。
+
+## 匯入既有伺服器
+
+先停止伺服器，然後執行：
+
+```sh
+sudo ./align-import.sh /home/mc/lobby lobby
+```
+
+- **搬移方式**：資料夾會被**搬移**（rename）到 `<data>/instances/lobby/`。不管是 1 MB 還是 300 GB，rename 花的時間都一樣，不會複製任何東西。
+- **跨檔案系統時**：rename 只能在同一個檔案系統內進行。資料夾如果在另一顆硬碟、另一個分割區、btrfs subvolume 或 ZFS dataset 上，腳本會停下來，不做任何改動。這時有兩個選擇：
+  - 用 `sudo ./setup.sh` 把資料資料夾改到那顆硬碟。
+  - 加上 `--allow-copy` 重新執行。腳本會先顯示大小和剩餘空間並詢問，確認後才複製；完整複製成功後，才刪除原本的資料夾。
+- **選項**：
+  - 伺服器 jar 會自動從資料夾中找出，條件是剛好只有一個 Paper、Folia 或 Velocity jar；也可以用 `--jar paper.jar` 指定。
+  - `--memory 4G` 設定記憶體上限，預設 2G。
+  - `--java 21` 指定 Java 版本。預設依 jar 的 Minecraft 版本自動選擇；沒有安裝的話，會從 Adoptium 下載。
+- **擁有者**：會改成 uid 10001。資料夾內的檔案內容不會被修改。
+
+## 網路
+
+- **伺服器埠**：伺服器直接綁定主機的埠，原本的防火牆規則照常生效。
+- **proxy 後面的後端**：通常設 `online-mode=false`。請綁到私有位址（`server-ip`），或用防火牆限制只有 proxy 能連進來。
+- **GUI 埠（3320）**：只開放給管理員使用的網路。
+- **RCON**：不需要，主控台走伺服器的標準輸入。如果你還是要開，請用防火牆擋住它的埠。
+
+## 脫離 Align
+
+每個實例都是普通的伺服器資料夾 `<data>/instances/<name>/`：
+
+- 匯入的伺服器：jar 在資料夾裡。
+- Align 建立的伺服器：jar 在 `<data>/jars/`。
+
+想不透過 Align 執行某台伺服器：
+
+1. 停止容器。
+2. 把資料夾搬出來，用 `chown` 改回你的使用者。
+3. 照以前的方式啟動：`java -Xmx2G -jar <jar> --nogui`。
+
+## 檔案位置
+
+| 路徑 | 內容 |
+|---|---|
+| `deploy/.env` | setup.sh 寫入的設定（不納入 git） |
+| `/etc/align/admin_keys` | GUI 管理員金鑰（root 擁有，容器內唯讀） |
+| `<data>/instances/<name>/` | 伺服器資料夾 |
+| `<data>/meta/<name>.json` | 每個實例的設定（jar、記憶體、Java、自動啟動） |
+| `<data>/jars/` | 從 PaperMC 下載或上傳的核心 jar |
+| `<data>/java/` | 從 Adoptium 下載的 Java |
+| `<data>/backups/` | 編輯檔案、變更插件、重置世界前的備份 |
+| `<data>/ssh/host_ed25519` | agent 的 SSH 主機金鑰 |
+| `<data>/audit/audit.jsonl` | 每位管理員做了哪些變更 |

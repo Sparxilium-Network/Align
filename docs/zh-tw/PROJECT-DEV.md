@@ -1,0 +1,77 @@
+# Align 開發指南
+
+> 最後修改：2026-12-22 ｜ 基於 commit：`9cc7a05`
+
+[English](../PROJECT-DEV.md)
+
+開發者的入口文件。部署方式請見 [DEPLOY.md](DEPLOY.md)。
+
+## 目錄結構
+
+| 資料夾 | 內容 |
+|---|---|
+| `agent/` | `align-agent`，Rust。在每台主機的 Docker 中執行，是該主機所有 Minecraft 伺服器的父行程。 |
+| `gui/` | `align-gui`，Rust + Slint 桌面程式，可同時連線多個 agent。 |
+| `deploy/` | `docker-compose.yml`、`setup.sh`、`align-import.sh`、`.env.example` |
+| `docs/` | 公開文件（英文為主，`docs/zh-tw/` 是繁體中文版） |
+
+agent 和 GUI 是兩個獨立的 crate，沒有共用 workspace。兩者最初分別複製自 ABMPT-MCP 和 ABMPT-GUI。
+
+## 運作方式
+
+```
+GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Docker，主機網路）
+                                                          ├─ java -jar …（伺服器 A）
+                                                          └─ java -jar …（伺服器 B）
+```
+
+- **每台主機一個 agent，伺服器都是它的子行程。**
+  - 伺服器輸出 `Done (` 時，agent 判定開機完成。
+  - 關機時往 stdin 送 `stop`，超過時間就強制結束。
+  - 主控台指令一律寫進 stdin。
+  - 重啟 agent 會先停止它的伺服器。
+- **只走 SSH。**
+  - 只接受公鑰登入（Ed25519、ECDSA P-384/P-521）。
+  - 金鑰交換只允許 `mlkem768x25519-sha256`。
+  - 拒絕 shell、exec、pty 和轉發。
+  - 工具以 MCP JSON-RPC（rmcp）透過 `align-rpc` 傳送；jar 透過 `align-upload` 上傳，備好的檔案透過 `align-download` 下載。
+- **管理員金鑰唯讀。**
+  - `ALIGN_ADMIN_KEYS` 指向主機上由 root 擁有、以唯讀方式掛進容器的資料夾。agent 和所有插件都以 uid 10001 執行，無法新增金鑰。
+  - agent 自己的 SSH 主機金鑰在 `/data/ssh`。插件讀到它的話，能在同一網路路徑上冒充 agent 欺騙 GUI，但無法登入 agent。
+- **不插手伺服器設定。**
+  - 不分配埠、不管理 `server.properties` 欄位、不用 RCON。
+  - `properties_set` 只檢查值是否合法，不擁有任何欄位。
+  - GUI 顯示的埠，是從伺服器自己的設定讀出來的；線上人數則用 Server List Ping 向該埠查詢。
+- **以 rename 匯入。**
+  - `align-import.sh` 以 root 在主機上執行，先確認伺服器沒在跑，再用 `rename(2)` 把資料夾搬到 `/srv/align/instances/<name>`。跨檔案系統時會以 EXDEV 失敗，不會偷偷改成複製。
+  - 接著在容器內執行 `align-agent adopt <name>`，寫入 `meta/<name>.json`。
+  - 執行中的 agent 每次列出實例時，都會讀到新的 meta 檔。
+
+## Agent 模組（`agent/src`）
+
+| 模組 | 職責 |
+|---|---|
+| `main.rs` | `serve`、`adopt`、`fingerprint` 子指令；結束時停止所有伺服器 |
+| `config.rs` | `ALIGN_*` 設定與資料資料夾結構 |
+| `ssh.rs` | SSH 伺服器、管理員金鑰、三個 subsystem |
+| `mcp.rs` | 工具定義（`AlignRpc`）與稽核包裝 |
+| `instance/mod.rs` | 實例登記、建立、匯入、修改、刪除、開關機、主控台 |
+| `instance/process.rs` | 子行程、輸出擷取、開機完成與結束偵測 |
+| `instance/{files,properties,plugins,world,download,stats}.rs` | 檔案工具、server.properties 型別檢查、插件部署與回復、世界重置、下載暫存、/proc 資源用量 |
+| `slp.rs` | Server List Ping（線上人數） |
+| `fill.rs`、`java.rs` | 從 PaperMC 下載核心；從 Adoptium 下載 Java（檢查 SHA-256 與 GPG） |
+| `store.rs`、`upload.rs` | 核心 jar 存放區、上傳與下載暫存 |
+| `audit.rs`、`redact.rs` | 稽核紀錄；輸出遮蔽 |
+
+## 建置與測試
+
+Cargo 的建置輸出位置由 `.cargo/config.toml` 決定。這是本機設定，不納入 git；沒有這個檔時，輸出會放在各 crate 的 `target/`。
+
+```sh
+cd agent && cargo test && cargo clippy --all-targets
+cd gui   && cargo test && cargo clippy --all-targets
+```
+
+agent 的 SSH 測試會在 127.0.0.1 上啟動真正的 SSH 伺服器，並以 GUI 的方式和它溝通。
+
+Docker 映像檔由 `deploy/setup.sh` 建置（`docker compose up -d --build`）。

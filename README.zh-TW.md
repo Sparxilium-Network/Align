@@ -1,0 +1,40 @@
+<div align="center">
+
+# Align
+
+**用一個桌面程式管理你自己的 Minecraft 伺服器**
+
+[English](README.md) | 繁體中文
+
+</div>
+
+> 最後修改：2026-12-22 ｜ 基於 commit：`9cc7a05`
+
+Align 管理你自己主機上的 Paper、Folia 和 Velocity 伺服器。每台主機在 Docker 中跑一個小型 agent，由它啟動伺服器；Align 桌面程式透過 SSH 連到每個 agent。
+
+- 開機、關機、重啟，即時查看主控台和日誌
+- 編輯設定檔、`server.properties`、插件和世界，自動備份
+- 需要時自動從 PaperMC 下載 Paper、Folia、Velocity，從 Adoptium 下載 Java
+- 不必複製就能把既有的伺服器資料夾搬進來
+- 不替你管理埠或設定：每台伺服器保留自己的設定
+
+> **狀態：原型。** 尚未經過正式環境測試。
+
+## 安裝
+
+在每台主機上（Linux 加 Docker）：
+
+```sh
+git clone <本儲存庫> align
+cd align/deploy
+sudo ./setup.sh
+sudo ./align-import.sh /既有/伺服器/路徑 lobby   # 選用，每台伺服器執行一次
+```
+
+接著在桌面程式的「設定 > 連線」加入這台主機。
+
+詳細說明：[docs/zh-tw/DEPLOY.md](docs/zh-tw/DEPLOY.md)。開發者請看：[docs/zh-tw/PROJECT-DEV.md](docs/zh-tw/PROJECT-DEV.md)。
+
+## 授權
+
+AGPL-3.0，見 [LICENSE](LICENSE)。
