@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-22 | Base commit: `6ed4891`
+> Last modified: 2026-12-22 | Base commit: `7e380e3`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -62,6 +62,8 @@ sudo ./align-import.sh /home/mc/lobby lobby
   with `--jar paper.jar`. `--memory 4G` sets the heap (default 2G); `--java 21` picks a Java
   version (default: the one the jar's Minecraft version needs, downloaded from Adoptium if
   missing).
+- Symbolic links that are absolute or leave the folder (for example a world on another disk) do
+  not work inside the container. The script lists them and asks before it moves anything.
 - Ownership changes to uid 10001. Nothing inside the folder is edited.
 
 ## Network

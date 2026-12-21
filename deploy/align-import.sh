@@ -53,6 +53,24 @@ for p in /proc/[0-9]*; do
   case "$cwd/" in "$SRC"/*) fail "process $(basename "$p") ($(tr '\0' ' ' <"$p/cmdline" | cut -c1-80)) runs in $SRC; stop the server first" ;; esac
 done
 
+# Links that leave the folder break inside the container (it only sees the data folder). A world
+# linked from another disk would look missing, and the server would generate a new one.
+OUTSIDE=()
+while IFS= read -r -d '' l; do
+  t=$(readlink -m -- "$l")
+  # an absolute link breaks too, even when it points inside: the folder's path changes
+  case "$(readlink -- "$l")" in /*) OUTSIDE+=("$l -> $t"); continue ;; esac
+  case "$t/" in "$SRC"/*) ;; *) OUTSIDE+=("$l -> $t") ;; esac
+done < <(find "$SRC" -type l -print0)
+if [ ${#OUTSIDE[@]} -gt 0 ]; then
+  info "These links are absolute or leave the folder, and will NOT work in the container:"
+  printf '    %q\n' "${OUTSIDE[@]:0:20}"
+  [ ${#OUTSIDE[@]} -le 20 ] || info "  ... and $((${#OUTSIDE[@]} - 20)) more"
+  info "A linked world would look missing and be generated again. Move the real data in first."
+  read -r -p "  Import anyway? (yes/no) [no]: " a </dev/tty || a=
+  [ "$a" = yes ] || fail "cancelled; nothing was changed"
+fi
+
 docker inspect -f '{{.State.Running}}' align 2>/dev/null | grep -q true || fail "the align container is not running"
 
 if [ "$(stat -c %d "$SRC")" = "$(stat -c %d "$DEST_PARENT")" ]; then
@@ -77,7 +95,7 @@ else
 fi
 
 info "handing the folder to uid $SERVICE_UID"
-chown -R "$SERVICE_UID:$SERVICE_UID" "$DEST"
+chown -hR "$SERVICE_UID:$SERVICE_UID" "$DEST"
 
 if ! docker exec align align-agent adopt "$NAME" "${ADOPT[@]}"; then
   echo

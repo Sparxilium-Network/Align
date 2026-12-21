@@ -1,6 +1,6 @@
 # 部署 Align agent
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`6ed4891`
+> 最後修改：2026-12-22 ｜ 基於 commit：`7e380e3`
 
 [English](../DEPLOY.md)
 
@@ -62,6 +62,7 @@ sudo ./align-import.sh /home/mc/lobby lobby
   - 伺服器 jar 會自動從資料夾中找出，條件是剛好只有一個 Paper、Folia 或 Velocity jar；也可以用 `--jar paper.jar` 指定。
   - `--memory 4G` 設定記憶體上限，預設 2G。
   - `--java 21` 指定 Java 版本。預設依 jar 的 Minecraft 版本自動選擇；沒有安裝的話，會從 Adoptium 下載。
+- **符號連結**：絕對路徑的連結，或指向資料夾外的連結（例如放在另一顆硬碟的世界），在容器內無法使用。腳本會先列出並詢問，確認後才搬移。
 - **擁有者**：會改成 uid 10001。資料夾內的檔案內容不會被修改。
 
 ## 網路
