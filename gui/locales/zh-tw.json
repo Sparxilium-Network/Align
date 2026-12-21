@@ -151,7 +151,7 @@
   "files.list": "列出",
   "files.none": "這裡沒有可編輯的文字檔。",
   "files.open_failed": "無法開啟 {file}：{error}",
-  "files.redacted_note": "儲存時會備份舊版。機密值會顯示為 __ALIGN_REDACTED__：這些行保持原樣就會保留原本的值。",
+  "files.redacted_note": "儲存時會備份舊版。",
   "files.saved": "已儲存 {file}（舊版已備份）。重新啟動或重新載入插件後生效。",
   "files.too_many": "超過 500 項，有些檔案沒有列出。請在上方輸入資料夾縮小範圍。",
   "host.cpus": "{count} CPU",

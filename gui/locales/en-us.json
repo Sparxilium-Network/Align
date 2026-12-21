@@ -151,7 +151,7 @@
   "files.list": "List",
   "files.none": "No editable text files here.",
   "files.open_failed": "Cannot open {file}: {error}",
-  "files.redacted_note": "Saving backs up the previous version. Secrets are shown as __ALIGN_REDACTED__: leave those lines as they are to keep the stored value.",
+  "files.redacted_note": "Saving backs up the previous version.",
   "files.saved": "Saved {file} (the previous version was backed up). Restart or reload the plugin to apply it.",
   "files.too_many": "More than 500 entries: some files are not listed. Enter a folder above to narrow it down.",
   "host.cpus": "{count} CPU",
