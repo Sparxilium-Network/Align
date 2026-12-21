@@ -1,0 +1,8 @@
+/.claude/
+/.reference-only/
+/.cowork-internal/
+/.cargo/
+/.mcp.json
+/.idea/
+target/
+/deploy/.env
