@@ -8,7 +8,7 @@ English | [繁體中文](README.zh-TW.md)
 
 </div>
 
-> Last modified: 2026-12-22 | Base commit: `9cc7a05`
+> Last modified: 2026-12-22 | Base commit: `bed9c37`
 
 Align manages Paper, Folia and Velocity servers on hosts you own. Each host runs a small agent
 in Docker that starts its servers. The Align desktop app connects to every agent over SSH.
@@ -32,7 +32,7 @@ sudo ./setup.sh
 sudo ./align-import.sh /path/to/existing/server lobby   # optional, per server
 ```
 
-Then add the host in the desktop app under Settings > Connections.
+Then add the host in the desktop app under Settings > Sources.
 
 Details: [docs/DEPLOY.md](docs/DEPLOY.md). Developers: [docs/PROJECT-DEV.md](docs/PROJECT-DEV.md).
 

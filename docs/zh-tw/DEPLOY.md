@@ -1,6 +1,6 @@
 # 部署 Align agent
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`6c918bd`
+> 最後修改：2026-12-22 ｜ 基於 commit：`bed9c37`
 
 [English](../DEPLOY.md)
 
@@ -44,7 +44,7 @@ sudo ./setup.sh
 
 `git pull` 之後執行 `sudo ./setup.sh upgrade`：保留所有設定，重新建置後重啟。
 
-重啟或升級 agent 時，它管理的伺服器會先停止，之後再重新啟動。
+重啟或升級 agent 時，它管理的伺服器都會停止。只有開啟自動啟動的會自己再啟動，其他的要從 GUI 手動啟動。
 
 ## 匯入既有伺服器
 

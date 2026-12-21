@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-22 | Base commit: `6c918bd`
+> Last modified: 2026-12-22 | Base commit: `bed9c37`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -42,7 +42,8 @@ the end it prints the SSH host key fingerprint: compare it with the one the GUI 
 first connection.
 
 After `git pull`: `sudo ./setup.sh upgrade` (keeps every setting, rebuilds, restarts).
-Restarting or upgrading the agent stops and restarts the servers it runs.
+Restarting or upgrading the agent stops every server it runs. Only servers with autostart on
+start again by themselves; start the others from the GUI.
 
 ## Moving existing servers in
 

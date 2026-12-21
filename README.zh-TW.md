@@ -8,7 +8,7 @@
 
 </div>
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`9cc7a05`
+> 最後修改：2026-12-22 ｜ 基於 commit：`bed9c37`
 
 Align 管理你自己主機上的 Paper、Folia 和 Velocity 伺服器。每台主機在 Docker 中跑一個小型 agent，由它啟動伺服器；Align 桌面程式透過 SSH 連到每個 agent。
 
@@ -31,7 +31,7 @@ sudo ./setup.sh
 sudo ./align-import.sh /既有/伺服器/路徑 lobby   # 選用，每台伺服器執行一次
 ```
 
-接著在桌面程式的「設定 > 連線」加入這台主機。
+接著在桌面程式的「設定 > 來源」加入這台主機。
 
 詳細說明：[docs/zh-tw/DEPLOY.md](docs/zh-tw/DEPLOY.md)。開發者請看：[docs/zh-tw/PROJECT-DEV.md](docs/zh-tw/PROJECT-DEV.md)。
 
