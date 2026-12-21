@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-22 | Base commit: `7e380e3`
+> Last modified: 2026-12-22 | Base commit: `6c918bd`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -74,6 +74,23 @@ sudo ./align-import.sh /home/mc/lobby lobby
 - Expose the GUI port (3320) only to the networks your admins use.
 - RCON is not needed: the console goes through the server's standard input. If you enable it
   anyway, firewall its port.
+
+## Velocity
+
+Align does not link a proxy to its backends; you set that up in the config files (the GUI's
+config tab can edit all of them):
+
+1. Create or import the proxy, and start it once: it writes `forwarding.secret`.
+2. In the proxy's `velocity.toml`: set `player-info-forwarding-mode = "modern"`, and list the
+   backends under `[servers]` as `name = "address:port"`. Remove the example entries, also the
+   ones under `[forced-hosts]`.
+3. On every Paper or Folia backend: set `online-mode=false` in `server.properties`, and in
+   `config/paper-global.yml` under `proxies.velocity` set `enabled: true`, `online-mode: true`
+   (the same as the proxy's `online-mode`) and `secret` to the content of `forwarding.secret`.
+4. Restart the backends and the proxy.
+
+A backend set up this way refuses players who connect to it directly. Still firewall its port.
+Treat the secret like a password: whoever has it can join a backend under any name.
 
 ## Leaving Align
 

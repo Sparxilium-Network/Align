@@ -1,6 +1,6 @@
 # 部署 Align agent
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`7e380e3`
+> 最後修改：2026-12-22 ｜ 基於 commit：`6c918bd`
 
 [English](../DEPLOY.md)
 
@@ -71,6 +71,19 @@ sudo ./align-import.sh /home/mc/lobby lobby
 - **proxy 後面的後端**：通常設 `online-mode=false`。請綁到私有位址（`server-ip`），或用防火牆限制只有 proxy 能連進來。
 - **GUI 埠（3320）**：只開放給管理員使用的網路。
 - **RCON**：不需要，主控台走伺服器的標準輸入。如果你還是要開，請用防火牆擋住它的埠。
+
+## Velocity
+
+Align 不會替你串接代理和後端，請自己在設定檔中設定（都可以在 GUI 的「設定檔」分頁編輯）：
+
+1. 建立或匯入代理，先啟動一次，讓它產生 `forwarding.secret`。
+2. 代理的 `velocity.toml`：設定 `player-info-forwarding-mode = "modern"`，並在 `[servers]` 以 `名稱 = "位址:埠"` 列出後端。範例項目請刪除，`[forced-hosts]` 裡的也要刪。
+3. 每台 Paper 或 Folia 後端：
+   - `server.properties` 設定 `online-mode=false`。
+   - `config/paper-global.yml` 的 `proxies.velocity` 設定 `enabled: true`、`online-mode: true`（與代理的 `online-mode` 一致），`secret` 填入 `forwarding.secret` 的內容。
+4. 重新啟動後端和代理。
+
+這樣設定的後端會拒絕直接連進來的玩家，但仍請用防火牆擋住它的埠。這個 secret 等同密碼：拿到的人可以用任何名字進入後端。
 
 ## 脫離 Align
 
