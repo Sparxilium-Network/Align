@@ -1,19 +1,7 @@
 // Title bar of the frameless main window: icon, view switch (servers / settings), drag area,
 // minimize / maximize / close.
-import { Palette } from "std-widgets.slint";
-import { Theme, WindowCtl, T } from "theme.slint";
-
-// Line icon in a 16 x 16 box.
-component Icon inherits Path {
-    in property <color> color: Palette.foreground;
-    width: 16px;
-    height: 16px;
-    viewbox-width: 16;
-    viewbox-height: 16;
-    stroke: root.color;
-    stroke-width: 1.4px;
-    fill: transparent;
-}
+import { Theme, WindowCtl, T, Palette } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
 
 // Switch between the main view and the settings, as a tab with an icon and a label.
 component ViewTab inherits Rectangle {
@@ -21,32 +9,30 @@ component ViewTab inherits Rectangle {
     in property <string> text;
     in property <bool> selected;
     callback clicked();
-    height: 26px;
+    height: 30px;
     horizontal-stretch: 0;
-    border-radius: 5px;
-    background: root.selected ? Palette.selection-background.transparentize(55%)
-        : ta.pressed ? Palette.foreground.transparentize(80%)
-        : ta.has-hover ? Palette.foreground.transparentize(88%) : transparent;
+    border-radius: Theme.soft ? 15px : Theme.radius;
+    background: root.selected ? Theme.tab : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
     accessible-role: tab;
     accessible-label: root.text;
     ta := TouchArea {
         clicked => { root.clicked(); }
     }
     HorizontalLayout {
-        padding-left: 8px;
-        padding-right: 10px;
+        padding-left: 11px;
+        padding-right: 13px;
         spacing: 6px;
         VerticalLayout {
             alignment: center;
             Icon {
                 commands: root.icon;
-                color: root.selected ? Palette.foreground : Theme.muted;
+                color: root.selected ? Theme.tab-text : Theme.muted;
             }
         }
         Text {
             text: root.text;
             vertical-alignment: center;
-            color: root.selected ? Palette.foreground : Theme.muted;
+            color: root.selected ? Theme.tab-text : Theme.muted;
             font-weight: root.selected ? 700 : Theme.font-weight;
         }
     }
@@ -67,8 +53,7 @@ component WindowButton inherits Rectangle {
         clicked => { root.clicked(); }
     }
     Icon {
-        width: 10px;
-        height: 10px;
+        size: 10px;
         viewbox-width: 10;
         viewbox-height: 10;
         stroke-width: 1px;
@@ -80,8 +65,9 @@ component WindowButton inherits Rectangle {
 export component TitleBar inherits Rectangle {
     // Host load of the agents, shown next to the title.
     in property <string> host-text;
-    height: 36px;
-    background: Palette.alternate-background;
+    height: Theme.title-height;
+    background: Theme.background;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
     HorizontalLayout {
         padding-left: 10px;
         spacing: 6px;
@@ -100,15 +86,13 @@ export component TitleBar inherits Rectangle {
             HorizontalLayout {
                 spacing: 2px;
                 ViewTab {
-                    // server rack: two boxes with a light each
-                    icon: "M 2 2.5 L 14 2.5 L 14 7 L 2 7 Z M 2 9 L 14 9 L 14 13.5 L 2 13.5 Z M 4.5 4.75 L 5.5 4.75 M 4.5 11.25 L 5.5 11.25";
+                    icon: Icons.servers;
                     text: T.get("window.tab_servers");
                     selected: WindowCtl.view == 0;
                     clicked => { WindowCtl.view = 0; }
                 }
                 ViewTab {
-                    // gear: ring with eight teeth
-                    icon: "M 12 8 A 4 4 0 1 1 4 8 A 4 4 0 1 1 12 8 Z M 9.8 8 A 1.8 1.8 0 1 1 6.2 8 A 1.8 1.8 0 1 1 9.8 8 Z M 8 1.5 L 8 4 M 8 12 L 8 14.5 M 1.5 8 L 4 8 M 12 8 L 14.5 8 M 3.4 3.4 L 5.2 5.2 M 10.8 10.8 L 12.6 12.6 M 12.6 3.4 L 10.8 5.2 M 5.2 10.8 L 3.4 12.6";
+                    icon: Icons.sliders;
                     text: T.get("window.settings");
                     selected: WindowCtl.view == 1;
                     clicked => { WindowCtl.view = 1; }

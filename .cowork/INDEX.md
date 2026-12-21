@@ -5,4 +5,6 @@
 | `decisions/architecture.md` | Align 架構：Docker agent 當伺服器父行程、只走 SSH、不管理埠與設定，以及從 ABMPT 移除的項目 | architecture, docker, ssh, parent-process, abmpt |
 | `decisions/import-by-rename.md` | 匯入既有伺服器用主機端 rename，跨檔案系統預設拒絕，`--allow-copy` 才複製 | import, adopt, rename, exdev, mv |
 | `decisions/deployment-trust.md` | 管理員金鑰唯讀掛載、主機金鑰風險、sudo 步驟由使用者執行 | admin_keys, uid, sudo, host-key, security |
+| `decisions/gui-skins.md` | GUI 兩種風格、自製元件的理由與注意事項 | gui, skin, theme, slint, widgets |
+| `verification/gui-skins.md` | GUI 風格的截圖與互動測試結果、未測項目 | gui, skin, capture, verification |
 | `verification/prototype-e2e.md` | 測試主機上的原型實測結果、過程中修正與待測項目 | e2e, verification, import, gui |

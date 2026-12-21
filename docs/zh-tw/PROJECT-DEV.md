@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`9cc7a05`
+> 最後修改：2026-12-22 ｜ 基於 commit：`46d4d92`
 
 [English](../PROJECT-DEV.md)
 
@@ -63,6 +63,26 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `store.rs`、`upload.rs` | 核心 jar 存放區、上傳與下載暫存 |
 | `audit.rs`、`redact.rs` | 稽核紀錄；輸出遮蔽 |
 
+## GUI 模組（`gui`）
+
+| 檔案 | 職責 |
+|---|---|
+| `src/main.rs` | 視窗接線，以及和 agent 溝通的背景工作 |
+| `src/ssh.rs` | SSH 用戶端：主機金鑰釘選、金鑰、三個 subsystem |
+| `src/view.rs`、`src/settings_ui.rs` | 把 agent 資料轉成畫面資料；設定頁 |
+| `src/config.rs`、`src/i18n.rs` | 設定檔；`locales/*.json` 的文字（兩種語言的 key 必須相同） |
+| `src/highlight.rs`、`src/ansi.rs` | 設定檔編輯器與主控台的上色 |
+| `src/capture.rs` | 擷取執行中視窗的截圖（只在 `capture` feature 編入） |
+| `ui/theme.slint` | 兩種風格的顏色、圓角與尺寸，各有深色與淺色 |
+| `ui/widgets.slint`、`ui/icons.slint` | 按鈕、輸入框、下拉選單、分頁；線條圖示 |
+| `ui/app.slint`、`ui/settings.slint` | 主視窗；設定頁 |
+
+**風格。** `Theme.skin` 是 0（極簡線條）或 1（圓潤柔和），各有深色與淺色。
+
+- 控制項與 `Palette` 從 `widgets.slint` 匯入，不要用 `std-widgets.slint` 的版本；`ListView` 與 `ScrollView` 仍用標準元件。
+- 顏色一律取自 `Theme`，不要寫死色碼。
+- 新增畫面後，四種組合都要檢查。
+
 ## 建置與測試
 
 Cargo 的建置輸出位置由 `.cargo/config.toml` 決定。這是本機設定，不納入 git；沒有這個檔時，輸出會放在各 crate 的 `target/`。
@@ -73,5 +93,11 @@ cd gui   && cargo test && cargo clippy --all-targets
 ```
 
 agent 的 SSH 測試會在 127.0.0.1 上啟動真正的 SSH 伺服器，並以 GUI 的方式和它溝通。
+
+檢查外觀時，用 `--features capture` 建置並設定 `ALIGN_GUI_CAPTURE=<資料夾>`，GUI 會把截圖存到該處後結束。
+
+- `ALIGN_GUI_CAPTURE_INPUT`：依序執行點擊、輸入文字與截圖（見 `capture.rs` 的 `input_steps`）。
+- `ALIGN_GUI_CAPTURE_MS`：每一步的間隔。
+- `ALIGN_GUI_CONFIG`：改用另一份設定檔。
 
 Docker 映像檔由 `deploy/setup.sh` 建置（`docker compose up -d --build`）。

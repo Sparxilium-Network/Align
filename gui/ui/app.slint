@@ -1,7 +1,9 @@
 // Noto Sans TC (SIL OFL 1.1), compiled into the executable; see assets/README.md.
 import "../assets/fonts/NotoSansTC-VariableFont_wght.ttf";
-import { Button, LineEdit, CheckBox, ComboBox, ListView, TabWidget, VerticalBox, ScrollView, Palette } from "std-widgets.slint";
-import { Theme, AppearanceSync, WindowCtl, T } from "theme.slint";
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Button, LineEdit, CheckBox, ComboBox, TabBar, Palette } from "widgets.slint";
+import { Icon, Icons } from "icons.slint";
+import { Theme, AppearanceSync, WindowCtl, T, Tip } from "theme.slint";
 import { TitleBar } from "title_bar.slint";
 import { SideScrollBar } from "scroll_bar.slint";
 import { CodeEditor } from "code_editor.slint";
@@ -20,14 +22,9 @@ export struct InstRow {
     folded: bool,
     // "no instances" under a connected source
     empty: bool,
-    // a Velocity proxy (bold name)
-    proxy: bool,
-    // "Paper", "Folia" or "Velocity" (badge; empty when unknown) and its version
+    // "Paper", "Folia" or "Velocity" (icon; empty when unknown) and its version
     software: string,
     software-version: string,
-    software-color: color,
-    // not the first instance of its source (separator above)
-    group-start: bool,
     status: string,
     status-color: color,
     players: string,
@@ -103,6 +100,10 @@ component LogView inherits Rectangle {
     out property <bool> has-selection: st.has-selection;
     // newer text is waiting until the selection is cleared
     out property <bool> held;
+    background: Theme.field;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
     property <styled-text> shown;
     // false after the user scrolled away from the end
     property <bool> pinned: true;
@@ -141,6 +142,9 @@ component LogView inherits Rectangle {
             }
         }
         HorizontalLayout {
+            padding: 8px;
+            padding-left: 12px;
+            padding-right: 4px;
             sv := ScrollView {
                 vertical-scrollbar-policy: always-off;
                 // A mouse drag selects text instead of panning; the wheel still scrolls.
@@ -185,10 +189,11 @@ component ChartBox inherits Rectangle {
     in property <Chart> chart;
     border-width: 1px;
     border-color: Palette.border;
-    border-radius: 4px;
+    border-radius: Theme.radius;
+    background: Theme.panel;
     min-height: 140px;
     VerticalLayout {
-        padding: 6px;
+        padding: 10px;
         spacing: 4px;
         HorizontalLayout {
             Text { text: chart.title; font-weight: 700; }
@@ -203,7 +208,9 @@ component ChartBox inherits Rectangle {
                 Text { text: chart.bottom; font-size: 10px; color: Palette.foreground.transparentize(40%); horizontal-alignment: right; }
             }
             Rectangle {
-                background: Palette.alternate-background;
+                background: Theme.field;
+                border-radius: Theme.small-radius;
+                clip: true;
                 Path {
                     width: 100%;
                     height: 100%;
@@ -246,18 +253,20 @@ component DialogFrame inherits Rectangle {
     Rectangle {
         width: root.box-width;
         height: body.preferred-height;
-        background: Palette.background;
-        border-radius: 6px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.selected-border;
+        border-radius: Theme.radius + 2px;
         body := VerticalLayout {
-            padding: 16px;
-            spacing: 10px;
+            padding: 20px;
+            spacing: 12px;
             @children
         }
     }
 }
 
 component Warning inherits Text {
-    color: #e05050;
+    color: Theme.error;
     wrap: word-wrap;
 }
 
@@ -265,6 +274,7 @@ export component AppWindow inherits Window {
     title: "Align";
     icon: @image-url("../assets/icons/align-256.png");
     no-frame: true;
+    background: Theme.background;
     default-font-family: Theme.font-family;
     default-font-weight: Theme.font-weight;
     preferred-width: 1280px;
@@ -293,6 +303,9 @@ export component AppWindow inherits Window {
     in property <styled-text> log-text;
     // server (Paper/Folia) or velocity
     in property <string> d-kind;
+    // as in InstRow
+    in property <string> d-software;
+    in property <string> d-software-version;
     in property <[PluginRow]> plugins;
     in property <bool> plugin-busy;
     in property <bool> action-running;
@@ -314,10 +327,8 @@ export component AppWindow inherits Window {
     // The editor text in syntax colors and the text they were made from (see CodeEditor).
     in property <styled-text> edit-colored;
     in property <string> edit-colored-source;
-    // The dark palette is in use (the syntax colors are chosen for it). Palette.color-scheme is
-    // `unknown` while following the system, so this goes by the Fluent background (#1C1C1C dark,
-    // #FAFAFA light), which follows the system's choice too.
-    out property <bool> dark-colors: Palette.background == #1C1C1C;
+    // The dark palette is in use (the syntax colors are chosen for it).
+    out property <bool> dark-colors: Theme.dark;
     callback edit-text-changed();
     callback palette-changed(bool);
     changed dark-colors => {
@@ -446,30 +457,35 @@ export component AppWindow inherits Window {
             vertical-stretch: 1;
             // ------------------------------------------------------ instance list
             Rectangle {
-                width: 390px;
-                border-width: 1px;
-                border-color: Palette.border;
+                width: 370px;
+                Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
                 VerticalLayout {
-                    padding: 4px;
-                    HorizontalLayout {
-                        padding-left: 8px;
-                        padding-right: 8px;
-                        height: 24px;
-                        Text { text: T.get("list.instance"); width: 200px; font-weight: 700; vertical-alignment: center; }
-                        Text { text: T.get("list.players"); width: 52px; font-weight: 700; vertical-alignment: center; }
-                        Text { text: "CPU"; width: 52px; font-weight: 700; vertical-alignment: center; }
-                        Text { text: T.get("list.memory"); font-weight: 700; vertical-alignment: center; }
-                    }
+                    padding: 6px;
+                    padding-top: 4px;
                     HorizontalLayout {
                         horizontal-stretch: 1;
                         vertical-stretch: 1;
                         sv1 := ListView {
                             vertical-scrollbar-policy: always-off;
                             for inst in root.instances: Rectangle {
-                                height: inst.header ? 34px : inst.empty ? 28px : 44px;
-                                background: inst.header ? Palette.alternate-background
-                                    : inst.key != "" && inst.key == root.selected ? Palette.selection-background.transparentize(60%)
-                                    : (ta.has-hover && !inst.empty ? Palette.alternate-background : transparent);
+                                property <bool> item: !inst.header && !inst.empty;
+                                height: inst.header ? 36px : inst.empty ? 28px : Theme.soft ? 58px : 54px;
+                                card := Rectangle {
+                                    visible: item;
+                                    y: Theme.soft ? 3px : 1px;
+                                    height: parent.height - 2 * self.y;
+                                    border-radius: Theme.radius;
+                                    border-width: 1px;
+                                    border-color: inst.key == root.selected ? Theme.selected-border : transparent;
+                                    background: inst.key == root.selected ? Theme.selected : Theme.soft ? Theme.panel : transparent;
+                                }
+                                Rectangle {
+                                    visible: ta.has-hover && !inst.empty && inst.key != root.selected;
+                                    y: card.y;
+                                    height: card.height;
+                                    border-radius: Theme.radius;
+                                    background: Theme.hover;
+                                }
                                 ta := TouchArea {
                                     clicked => {
                                         if (inst.header) {
@@ -488,7 +504,7 @@ export component AppWindow inherits Window {
                                 }
                                 // A source: fold arrow, connection dot, name and state.
                                 if inst.header: HorizontalLayout {
-                                    padding-left: 6px;
+                                    padding-left: 8px;
                                     padding-right: 8px;
                                     spacing: 6px;
                                     Rectangle {
@@ -513,35 +529,38 @@ export component AppWindow inherits Window {
                                     color: Theme.muted;
                                     vertical-alignment: center;
                                 }
-                                // Separator between the instances of a source.
-                                if !inst.header && !inst.empty && inst.group-start: Rectangle { x: 4px; y: 0; width: parent.width - 8px; height: 1px; background: Palette.border; }
-                                if !inst.header && !inst.empty: HorizontalLayout {
-                                    padding-left: 20px;
-                                    padding-right: 8px;
-                                    spacing: 0px;
-                                    HorizontalLayout {
-                                        width: 188px;
-                                        spacing: 6px;
-                                        Dot { background: inst.status-color; y: (parent.height - self.height) / 2; }
-                                        VerticalLayout {
-                                            alignment: center;
-                                            Text { text: inst.name; overflow: elide; font-weight: inst.proxy ? 700 : 400; }
-                                            HorizontalLayout {
-                                                spacing: 4px;
-                                                if inst.software != "": Rectangle {
-                                                    width: badge.preferred-width + 8px;
-                                                    border-radius: 3px;
-                                                    background: inst.software-color;
-                                                    badge := Text { text: inst.software; font-size: 9px; font-weight: 700; color: white; }
-                                                }
-                                                if inst.software-version != "": Text { text: inst.software-version; font-size: 10px; color: Theme.muted; }
-                                                Text { text: inst.status; font-size: 10px; color: inst.status-color; overflow: elide; }
-                                            }
+                                if item: HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 14px;
+                                    spacing: 11px;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 32px;
+                                            height: 32px;
+                                            border-radius: Theme.soft ? 16px : 6px;
+                                            background: Theme.tile(inst.software);
+                                            Icon { commands: Icons.software(inst.software); color: Theme.tile-text(inst.software); size: 18px; }
                                         }
                                     }
-                                    Text { text: inst.players; width: 52px; vertical-alignment: center; }
-                                    Text { text: inst.cpu; width: 52px; vertical-alignment: center; }
-                                    Text { text: inst.mem; vertical-alignment: center; overflow: elide; }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: inst.name; overflow: elide; font-weight: 600; }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            if inst.software != "": Text { text: inst.software + " " + inst.software-version; font-size: 11px; color: Theme.muted; }
+                                            Text { text: inst.status; font-size: 11px; color: inst.status-color; overflow: elide; horizontal-stretch: 1; }
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 2px;
+                                        Text { text: inst.players == "-" ? "" : T.format("list.players_count", ["count", inst.players]); font-size: 12px; font-weight: 600; horizontal-alignment: right; }
+                                        Text { text: inst.cpu == "-" ? "" : "CPU " + inst.cpu + " · " + inst.mem; font-size: 11px; color: Theme.muted; horizontal-alignment: right; }
+                                    }
+                                    Dot { width: 8px; height: 8px; background: inst.status-color; y: (parent.height - self.height) / 2; }
                                 }
                             }
                         }
@@ -559,10 +578,11 @@ export component AppWindow inherits Window {
                         wrap: word-wrap;
                     }
                     HorizontalLayout {
-                        padding: 4px;
-                        alignment: end;
+                        padding: 6px;
                         Button {
                             text: T.get("list.new_instance");
+                            icon: Icons.plus;
+                            horizontal-stretch: 1;
                             enabled: root.create-source-ids.length > 0;
                             clicked => {
                                 root.create-name = "";
@@ -583,19 +603,39 @@ export component AppWindow inherits Window {
             }
             if root.selected != "": VerticalLayout {
                 horizontal-stretch: 1;
-                padding: 8px;
-                spacing: 6px;
+                padding: 14px;
+                spacing: 10px;
                 HorizontalLayout {
                     spacing: 8px;
                     Text { text: root.selected-name; font-size: 20px; font-weight: 700; vertical-alignment: center; }
+                    if root.d-software != "": VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 22px;
+                            border-radius: 11px;
+                            background: Theme.tile(root.d-software);
+                            HorizontalLayout {
+                                padding-left: 9px;
+                                padding-right: 10px;
+                                spacing: 5px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Icon { commands: Icons.software(root.d-software); color: Theme.tile-text(root.d-software); size: 13px; }
+                                }
+                                Text { text: root.d-software + " " + root.d-software-version; color: Theme.tile-text(root.d-software); font-size: 11px; font-weight: 700; vertical-alignment: center; }
+                            }
+                        }
+                    }
                     Text { text: root.selected-source-name; color: Theme.muted; vertical-alignment: center; }
                     Text { text: root.d-status-text; color: root.d-status-color; vertical-alignment: center; }
                     Rectangle { horizontal-stretch: 1; }
-                    Button { text: T.get("detail.start"); enabled: !root.action-running && (root.d-status == "stopped" || root.d-status == "created"); clicked => { root.action("start"); } }
-                    Button { text: T.get("detail.restart"); enabled: !root.action-running && root.d-status == "running"; clicked => { root.confirm-action = "restart"; } }
-                    Button { text: T.get("detail.stop"); enabled: !root.action-running && (root.d-status == "running" || root.d-status == "starting"); clicked => { root.confirm-action = "stop"; } }
+                    Button { text: T.get("detail.start"); icon: Icons.play; primary: true; enabled: !root.action-running && (root.d-status == "stopped" || root.d-status == "created"); clicked => { root.action("start"); } }
+                    Button { text: T.get("detail.restart"); icon: Icons.restart; compact: true; enabled: !root.action-running && root.d-status == "running"; clicked => { root.confirm-action = "restart"; } }
+                    Button { text: T.get("detail.stop"); icon: Icons.stop; compact: true; enabled: !root.action-running && (root.d-status == "running" || root.d-status == "starting"); clicked => { root.confirm-action = "stop"; } }
                     if root.d-kind == "server": Button {
                         text: T.get("detail.reset_world");
+                        icon: Icons.globe;
+                        compact: true;
                         enabled: !root.action-running && (root.d-status == "stopped" || root.d-status == "created");
                         clicked => {
                             root.reset-whole = true;
@@ -607,13 +647,23 @@ export component AppWindow inherits Window {
                             root.open-dialog("world-reset");
                         }
                     }
-                    Button { text: T.get("detail.delete"); enabled: !root.action-running; clicked => { root.open-dialog("delete"); } }
+                    Button { text: T.get("detail.delete"); icon: Icons.trash; compact: true; danger: true; enabled: !root.action-running; clicked => { root.open-dialog("delete"); } }
                 }
-                TabWidget {
-                    vertical-stretch: 1;
+                TabBar {
+                    tabs: [
+                        { title: T.get("tab.console"), icon: Icons.terminal },
+                        { title: T.get("tab.status"), icon: Icons.chart },
+                        { title: T.get("tab.plugins"), icon: Icons.plug },
+                        { title: T.get("tab.files"), icon: Icons.folder },
+                        { title: "server.properties", icon: Icons.list },
+                    ];
                     current-index <=> root.detail-tab;
-                    Tab {
-                        title: T.get("tab.console");
+                }
+                // The pages stay loaded, so typed text and scroll positions survive a switch.
+                Rectangle {
+                    vertical-stretch: 1;
+                    Rectangle {
+                        visible: root.detail-tab == 0;
                         VerticalLayout {
                             spacing: 4px;
                             padding-top: 4px;
@@ -633,7 +683,7 @@ export component AppWindow inherits Window {
                                     font-size: 11px;
                                     vertical-alignment: center;
                                 }
-                                Button { text: T.get("console.copy"); enabled: log.has-selection; clicked => { log.copy(); } }
+                                Button { text: T.get("console.copy"); icon: Icons.copy; enabled: log.has-selection; clicked => { log.copy(); } }
                                 Button { text: T.get("console.clear"); clicked => { root.clear-transcript(); } }
                             }
                             HorizontalLayout {
@@ -651,6 +701,8 @@ export component AppWindow inherits Window {
                                 }
                                 Button {
                                     text: T.get("console.send");
+                                    icon: Icons.send;
+                                    primary: true;
                                     enabled: root.d-status == "running" && cmd.text != "";
                                     clicked => {
                                         root.send-command(cmd.text);
@@ -660,8 +712,8 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    Tab {
-                        title: T.get("tab.status");
+                    Rectangle {
+                        visible: root.detail-tab == 1;
                         HorizontalLayout {
                             horizontal-stretch: 1;
                             vertical-stretch: 1;
@@ -690,8 +742,8 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    Tab {
-                        title: T.get("tab.plugins");
+                    Rectangle {
+                        visible: root.detail-tab == 2;
                         VerticalLayout {
                             spacing: 6px;
                             padding-top: 4px;
@@ -704,7 +756,7 @@ export component AppWindow inherits Window {
                                     horizontal-stretch: 1;
                                     wrap: word-wrap;
                                 }
-                                Button { text: T.get("plugins.upload"); enabled: !root.plugin-busy; clicked => { root.upload-plugin(); } }
+                                Button { text: T.get("plugins.upload"); icon: Icons.upload; enabled: !root.plugin-busy; clicked => { root.upload-plugin(); } }
                             }
                             HorizontalLayout {
                                 padding-left: 4px;
@@ -744,6 +796,7 @@ export component AppWindow inherits Window {
                                         }
                                         Button {
                                             text: T.get("plugins.remove");
+                                            danger: true;
                                             enabled: !root.plugin-busy;
                                             clicked => {
                                                 root.confirm-target = p.name;
@@ -765,8 +818,8 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    Tab {
-                        title: T.get("tab.files");
+                    Rectangle {
+                        visible: root.detail-tab == 3;
                         HorizontalLayout {
                             spacing: 8px;
                             padding-top: 4px;
@@ -784,21 +837,24 @@ export component AppWindow inherits Window {
                                 }
                                 HorizontalLayout {
                                     spacing: 4px;
-                                    Button { text: T.get("files.download_file"); enabled: root.edit-path != ""; clicked => { root.download("file"); } }
-                                    Button { text: T.get("files.download_folder"); clicked => { root.download("folder"); } }
+                                    Button { text: T.get("files.download_file"); icon: Icons.download; enabled: root.edit-path != ""; clicked => { root.download("file"); } }
+                                    Button { text: T.get("files.download_folder"); icon: Icons.download; clicked => { root.download("folder"); } }
                                 }
                                 Rectangle {
                                     vertical-stretch: 1;
                                     border-width: 1px;
                                     border-color: Palette.border;
+                                    border-radius: Theme.radius;
+                                    background: Theme.field;
                                     HorizontalLayout {
+                                        padding: 5px;
                                         horizontal-stretch: 1;
                                         vertical-stretch: 1;
                                         sv4 := ListView {
                                             vertical-scrollbar-policy: always-off;
                                             for f in root.files: Rectangle {
                                                 height: 26px;
-                                                background: !f.folder && f.path == root.edit-path ? Palette.selection-background.transparentize(60%) : (fta.has-hover ? Palette.alternate-background : transparent);
+                                                background: !f.folder && f.path == root.edit-path ? Theme.selected : (fta.has-hover ? Theme.hover : transparent);
                                                 fta := TouchArea {
                                                     clicked => {
                                                         if (f.folder) {
@@ -893,13 +949,13 @@ export component AppWindow inherits Window {
                                     text: root.files-note != "" ? root.files-note : T.get("files.redacted_note");
                                     font-size: 11px;
                                     wrap: word-wrap;
-                                    color: root.files-note-error ? #e05050 : Palette.foreground.transparentize(30%);
+                                    color: root.files-note-error ? Theme.error : Palette.foreground.transparentize(30%);
                                 }
                             }
                         }
                     }
-                    Tab {
-                        title: "server.properties";
+                    Rectangle {
+                        visible: root.detail-tab == 4;
                         if root.d-kind != "server": Text {
                             text: T.get("props.velocity_note");
                             horizontal-alignment: center;
@@ -913,7 +969,7 @@ export component AppWindow inherits Window {
                                 spacing: 8px;
                                 Text {
                                     text: root.props-note != "" ? root.props-note : T.get("props.description");
-                                    color: root.props-note-error ? #e05050 : Palette.foreground.transparentize(30%);
+                                    color: root.props-note-error ? Theme.error : Palette.foreground.transparentize(30%);
                                     wrap: word-wrap;
                                     horizontal-stretch: 1;
                                     vertical-alignment: center;
@@ -938,7 +994,7 @@ export component AppWindow inherits Window {
                                                 if p.new-world: Rectangle {
                                                     width: nw.preferred-width + 8px;
                                                     border-radius: 3px;
-                                                    background: #c08020;
+                                                    background: #a06a10;
                                                     nw := Text { text: T.get("props.new_world"); font-size: 10px; color: white; }
                                                 }
                                                 Rectangle { }
@@ -981,14 +1037,16 @@ export component AppWindow inherits Window {
 
         // ---------------------------------------------------------- status bar
         Rectangle {
-            background: Palette.alternate-background;
             height: 26px;
+            Rectangle { y: 0; height: 1px; background: Theme.border; }
             Text {
-                x: 8px;
+                x: 12px;
+                font-size: 12px;
+                color: Theme.muted;
                 text: root.message;
                 vertical-alignment: center;
                 overflow: elide;
-                width: parent.width - 16px;
+                width: parent.width - 24px;
             }
         }
     }
@@ -997,9 +1055,9 @@ export component AppWindow inherits Window {
     // Over the main view, which stays underneath and keeps its state; the title and status bars stay.
     if WindowCtl.view == 1: SettingsPage {
         x: 0;
-        y: 36px;
+        y: Theme.title-height;
         width: root.width;
-        height: root.height - 36px - 26px;
+        height: root.height - Theme.title-height - 26px;
     }
 
     // ---------------------------------------------------------- confirm dialog
@@ -1009,9 +1067,12 @@ export component AppWindow inherits Window {
         Rectangle {
             width: 460px;
             height: 170px;
-            background: Palette.background;
-            border-radius: 6px;
-            VerticalBox {
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.selected-border;
+            border-radius: Theme.radius + 2px;
+            VerticalLayout {
+                padding: 20px;
                 Text {
                     text: root.confirm-action == "stop"
                         ? T.format("confirm.stop", ["name", root.selected-name])
@@ -1158,6 +1219,7 @@ export component AppWindow inherits Window {
             Button {
                 text: T.get("reset.button");
                 primary: true;
+                danger: true;
                 enabled: root.typed-name == root.selected-name && (root.reset-whole || root.reset-overworld || root.reset-nether || root.reset-end);
                 clicked => {
                     root.reset-world(
@@ -1182,6 +1244,7 @@ export component AppWindow inherits Window {
             Button {
                 text: T.get("common.delete");
                 primary: true;
+                danger: true;
                 enabled: root.typed-name == root.selected-name;
                 clicked => {
                     root.delete-instance();
@@ -1222,6 +1285,19 @@ export component AppWindow inherits Window {
             }
         }
         init => { pass-edit.focus(); }
+    }
+
+    // ---------------------------------------------------------- hover label of icon-only buttons
+    if Tip.text != "": Rectangle {
+        x: Tip.right - self.width;
+        y: Tip.top;
+        width: tip-text.preferred-width + 16px;
+        height: 26px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.selected-border;
+        border-radius: Theme.small-radius;
+        tip-text := Text { text: Tip.text; font-size: 12px; }
     }
 
     if !WindowCtl.maximized: ResizeEdge {

@@ -1,0 +1,408 @@
+// The window's controls, drawn in the colors and shapes of the skin (see Theme). Same names and
+// properties as the std-widgets ones they replace.
+import { ListView } from "std-widgets.slint";
+import { Theme, Tip, T, Palette } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+export { Palette }
+
+// Outline of the control that has the keyboard focus.
+component FocusRing inherits Rectangle {
+    border-width: 2px;
+    border-color: Theme.accent.transparentize(35%);
+    border-radius: Theme.control-radius;
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    // path from Icons ("" = none)
+    in property <string> icon;
+    in property <bool> enabled: true;
+    in property <bool> primary;
+    // red; with `primary` a filled red button
+    in property <bool> danger;
+    // Only the icon, in the minimal skin; the text is then shown on hover.
+    in property <bool> compact;
+    callback clicked();
+
+    property <bool> icon-only: root.compact && !Theme.soft && root.icon != "";
+    property <color> fill: root.primary ? (root.danger ? #c8372f : Theme.primary) : root.danger ? Theme.danger : Theme.button;
+    property <color> text-color: root.primary ? (root.danger ? #ffffff : Theme.primary-text) : root.danger ? Theme.danger-text : Theme.foreground;
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    min-height: 32px;
+    min-width: self.preferred-width;
+    border-radius: Theme.control-radius;
+    border-width: 1px;
+    border-color: root.primary || Theme.soft ? transparent : Theme.button-border;
+    background: root.fill;
+    opacity: root.enabled ? 1 : 0.42;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    Rectangle {
+        border-radius: parent.border-radius;
+        background: !root.enabled ? transparent : ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    }
+    HorizontalLayout {
+        alignment: center;
+        padding-left: root.icon-only ? 9px : Theme.soft ? 15px : 11px;
+        padding-right: self.padding-left;
+        spacing: 6px;
+        if root.icon != "": VerticalLayout {
+            alignment: center;
+            Icon { commands: root.icon; color: root.text-color; size: 15px; }
+        }
+        if !root.icon-only: Text {
+            text: root.text;
+            color: root.text-color;
+            vertical-alignment: center;
+            font-weight: root.primary ? 600 : Theme.font-weight;
+        }
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == "\n") {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    // Stays on while the button is disabled, so the hover label still tells what the icon is.
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { if (root.enabled) { root.clicked(); } }
+        changed has-hover => {
+            if (self.has-hover && root.icon-only) {
+                Tip.right = root.absolute-position.x + root.width;
+                Tip.top = root.absolute-position.y + root.height + 6px;
+                Tip.text = root.text;
+            } else if (Tip.text == root.text) {
+                Tip.text = "";
+            }
+        }
+    }
+    if fs.has-focus: FocusRing { }
+}
+
+export component LineEdit inherits Rectangle {
+    in-out property <string> text <=> ti.text;
+    in property <string> placeholder-text;
+    in property <bool> enabled: true;
+    in property <InputType> input-type <=> ti.input-type;
+    in property <string> font-family <=> ti.font-family;
+    callback accepted(string);
+    callback edited(string);
+
+    forward-focus: ti;
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    min-height: 32px;
+    min-width: 60px;
+    preferred-width: 160px;
+    border-radius: Theme.control-radius;
+    border-width: 1px;
+    border-color: ti.has-focus ? Theme.accent : Theme.border;
+    background: Theme.field;
+    opacity: root.enabled ? 1 : 0.5;
+
+    ContextMenuArea {
+        enabled: root.enabled;
+        Menu {
+            MenuItem { title: T.get("editor.undo"); activated => { ti.undo(); } }
+            MenuItem { title: T.get("editor.redo"); activated => { ti.redo(); } }
+            MenuSeparator { }
+            MenuItem { title: T.get("editor.cut"); enabled: ti.has-selection && root.input-type != InputType.password; activated => { ti.cut(); } }
+            MenuItem { title: T.get("console.copy"); enabled: ti.has-selection && root.input-type != InputType.password; activated => { ti.copy(); } }
+            MenuItem { title: T.get("editor.paste"); activated => { ti.paste(); } }
+            MenuItem { title: T.get("console.select_all"); enabled: ti.text != ""; activated => { ti.select-all(); } }
+        }
+        area := Rectangle {
+            x: Theme.soft ? 14px : 10px;
+            width: parent.width - 2 * self.x;
+            clip: true;
+            if ti.text == "" && ti.preedit-text == "": Text {
+                width: 100%;
+                height: 100%;
+                text: root.placeholder-text;
+                color: Theme.muted;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            ti := TextInput {
+                x: 0;
+                width: max(parent.width, self.preferred-width + 2px);
+                height: 100%;
+                enabled: root.enabled;
+                single-line: true;
+                vertical-alignment: center;
+                color: Theme.foreground;
+                selection-background-color: Theme.text-selection;
+                selection-foreground-color: Theme.foreground;
+                accepted => { root.accepted(self.text); }
+                edited => { root.edited(self.text); }
+                // Keep the cursor in view when the text is wider than the field.
+                cursor-position-changed(p) => {
+                    if (p.x + self.x < 0px) {
+                        self.x = min(0px, -p.x + 8px);
+                    } else if (p.x + self.x > area.width - 2px) {
+                        self.x = area.width - 2px - p.x;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component CheckBox inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled();
+
+    function toggle() {
+        root.checked = !root.checked;
+        root.toggled();
+    }
+
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    min-height: 24px;
+    opacity: root.enabled ? 1 : 0.42;
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.toggle(); } }
+
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: Theme.soft ? 6px : 4px;
+                border-width: root.checked ? 0px : 1.5px;
+                border-color: ta.has-hover || fs.has-focus ? Theme.accent : Theme.muted;
+                background: root.checked ? Theme.primary : Theme.field;
+                if root.checked: Icon { commands: Icons.check; color: Theme.primary-text; size: 14px; stroke-width: 2px; }
+                if fs.has-focus: FocusRing { border-radius: 5px; }
+            }
+        }
+        if root.text != "": Text { text: root.text; vertical-alignment: center; }
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == " " || e.text == "\n") {
+                root.toggle();
+                return accept;
+            }
+            reject
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.toggle(); }
+    }
+}
+
+export component ComboBox inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index;
+    in-out property <string> current-value: root.model[root.current-index];
+    in property <bool> enabled: true;
+    callback selected(string);
+
+    property <length> item-height: 30px;
+
+    function sync() {
+        if (root.current-index >= 0 && root.current-index < root.model.length) {
+            root.current-value = root.model[root.current-index];
+        } else {
+            root.current-value = "";
+        }
+    }
+    function pick(i: int) {
+        if (i >= 0 && i < root.model.length) {
+            root.current-index = i;
+            root.current-value = root.model[i];
+            root.selected(root.current-value);
+        }
+    }
+    changed current-index => { root.sync(); }
+    changed model => { root.sync(); }
+
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    min-height: 32px;
+    min-width: 90px;
+    preferred-width: 160px;
+    border-radius: Theme.control-radius;
+    border-width: 1px;
+    border-color: fs.has-focus ? Theme.accent : Theme.soft ? transparent : Theme.button-border;
+    background: Theme.button;
+    opacity: root.enabled ? 1 : 0.42;
+    accessible-role: combobox;
+    accessible-value: root.current-value;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { popup.show(); } }
+
+    Rectangle {
+        border-radius: parent.border-radius;
+        background: ta.pressed ? Theme.pressed : ta.has-hover ? Theme.hover : transparent;
+    }
+    HorizontalLayout {
+        padding-left: Theme.soft ? 14px : 10px;
+        padding-right: 9px;
+        spacing: 6px;
+        Text { text: root.current-value; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; min-width: 0; }
+        VerticalLayout {
+            alignment: center;
+            Icon { commands: Icons.down; color: Theme.muted; size: 14px; }
+        }
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if (e.text == Key.UpArrow) {
+                root.pick(root.current-index - 1);
+                return accept;
+            }
+            if (e.text == Key.DownArrow) {
+                root.pick(root.current-index + 1);
+                return accept;
+            }
+            if (e.text == " " || e.text == "\n") {
+                popup.show();
+                return accept;
+            }
+            reject
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            fs.focus();
+            popup.show();
+        }
+    }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: root.width;
+        height: min(root.model.length * root.item-height, 270px) + 8px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.selected-border;
+            border-radius: Theme.small-radius + 2px;
+            clip: true;
+            VerticalLayout {
+                padding: 4px;
+                ListView {
+                    for item[i] in root.model: Rectangle {
+                        height: root.item-height;
+                        border-radius: Theme.small-radius;
+                        background: item == root.current-value ? Theme.selected : ita.has-hover ? Theme.hover : transparent;
+                        ita := TouchArea {
+                            clicked => {
+                                // Closing removes this item, so it comes last.
+                                root.pick(i);
+                                popup.close();
+                            }
+                        }
+                        Text {
+                            x: 10px;
+                            width: parent.width - 20px;
+                            text: item;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export struct TabItem {
+    title: string,
+    icon: string,
+}
+
+// Row of tabs: underlined in the minimal skin, capsules in a bar in the soft one.
+export component TabBar inherits Rectangle {
+    in property <[TabItem]> tabs;
+    in-out property <int> current-index;
+    height: 38px;
+    background: Theme.soft ? Theme.panel : transparent;
+    border-radius: Theme.soft ? 19px : 0px;
+    if !Theme.soft: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+    HorizontalLayout {
+        alignment: start;
+        padding: Theme.soft ? 4px : 0px;
+        spacing: 2px;
+        for tab[i] in root.tabs: Rectangle {
+            property <bool> current: i == root.current-index;
+            border-radius: Theme.soft ? 15px : Theme.small-radius;
+            background: Theme.soft && self.current ? Theme.tab : ta.has-hover ? Theme.hover : transparent;
+            accessible-role: AccessibleRole.tab;
+            accessible-label: tab.title;
+            accessible-item-selected: self.current;
+            accessible-action-default => { root.current-index = i; }
+            HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 14px;
+                spacing: 7px;
+                VerticalLayout {
+                    alignment: center;
+                    Icon { commands: tab.icon; color: current ? Theme.tab-text : Theme.muted; }
+                }
+                Text {
+                    text: tab.title;
+                    vertical-alignment: center;
+                    color: current ? Theme.tab-text : Theme.muted;
+                    font-weight: current ? 700 : Theme.font-weight;
+                }
+            }
+            if current && !Theme.soft: Rectangle {
+                y: parent.height - 2px;
+                height: 2px;
+                background: Theme.accent;
+            }
+            fs := FocusScope {
+                key-pressed(e) => {
+                    if (e.text == " " || e.text == "\n") {
+                        root.current-index = i;
+                        return accept;
+                    }
+                    if (e.text == Key.LeftArrow && i > 0) {
+                        root.current-index = i - 1;
+                        return accept;
+                    }
+                    if (e.text == Key.RightArrow && i < root.tabs.length - 1) {
+                        root.current-index = i + 1;
+                        return accept;
+                    }
+                    reject
+                }
+            }
+            ta := TouchArea { clicked => { root.current-index = i; } }
+            if fs.has-focus: FocusRing { }
+        }
+    }
+}

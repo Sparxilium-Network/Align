@@ -71,6 +71,8 @@ pub struct Settings {
     pub sources: Vec<Source>,
     /// Trusted host key fingerprints, keyed by `host:port` (trust on first use).
     pub known_hosts: BTreeMap<String, String>,
+    /// Look of the window: "minimal" or "soft".
+    pub skin: String,
     /// "system", "light" or "dark".
     pub appearance: String,
     /// "noto", "noto-bold" or "system".
@@ -90,6 +92,7 @@ impl Default for Settings {
         Self {
             sources: Vec::new(),
             known_hosts: BTreeMap::new(),
+            skin: "minimal".into(),
             appearance: "system".into(),
             font: "noto".into(),
             language: "system".into(),
@@ -153,6 +156,7 @@ impl WindowSize {
     }
 }
 
+pub const SKINS: [&str; 2] = ["minimal", "soft"];
 pub const APPEARANCES: [&str; 3] = ["system", "light", "dark"];
 pub const FONTS: [&str; 3] = ["noto", "noto-bold", "system"];
 pub const LANGUAGES: [&str; 3] = ["system", "zh-TW", "en"];
@@ -269,6 +273,7 @@ mod tests {
         };
         let mut s = Settings {
             sources: vec![src.clone(), Source { id: "s2".into(), visible: false, ..Default::default() }],
+            skin: "soft".into(),
             appearance: "dark".into(),
             language: "en".into(),
             window: Some(WindowSize { width: 1000.0, height: 700.0, maximized: true }),

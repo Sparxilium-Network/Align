@@ -1,17 +1,98 @@
 // Globals shared by the main window's files.
-import { Palette } from "std-widgets.slint";
+import { Palette as StdPalette } from "std-widgets.slint";
 
+// Look of the window: two skins (0 minimal lines, 1 soft and rounded), each dark and light.
+// A color is picked with c(minimal dark, minimal light, soft dark, soft light).
 export global Theme {
+    in property <int> skin;
     // 0 follows the system, 1 light, 2 dark.
     in property <int> appearance;
     // 0 Noto Sans TC, 1 Noto Sans TC bold, 2 the system font.
     in property <int> font;
     out property <string> font-family: root.font == 2 ? "" : "Noto Sans TC";
     out property <int> font-weight: root.font == 1 ? 700 : 400;
-    out property <color> muted: Palette.foreground.transparentize(35%);
-    out property <color> error: #d04040;
-    out property <color> ok: #3cb371;
-    out property <color> warn: #d09020;
+    // The dark palette is in use. The style's color-scheme is `unknown` while following the
+    // system, so this goes by the Fluent background (#1C1C1C dark, #FAFAFA light).
+    out property <bool> dark: StdPalette.background == #1C1C1C;
+    out property <bool> soft: root.skin == 1;
+
+    pure function c(md: color, ml: color, sd: color, sl: color) -> color {
+        return root.soft ? (root.dark ? sd : sl) : (root.dark ? md : ml);
+    }
+
+    // surfaces
+    out property <color> background: root.c(#0f1012, #fbfbfc, #17191f, #f1f3fa);
+    // cards, dialogs, list items
+    out property <color> panel: root.c(#0f1012, #fbfbfc, #1f222b, #ffffff);
+    // text fields, console, editor
+    out property <color> field: root.c(#0a0b0c, #ffffff, #111319, #ffffff);
+    out property <color> border: root.c(#26282d, #e2e4e8, #2b303c, #dce0ef);
+    out property <color> hover: root.c(#ffffff0f, #0000000a, #ffffff12, #1d20300d);
+    out property <color> pressed: root.c(#ffffff1c, #00000014, #ffffff20, #1d20301a);
+
+    // text
+    out property <color> foreground: root.c(#ececee, #18191c, #e8eaf2, #1d2030);
+    out property <color> muted: root.c(#8b8e96, #666970, #98a0b3, #5f667e);
+    out property <color> error: root.dark ? #f0716b : #c0271f;
+    out property <color> ok: root.dark ? #46c37b : #1b8a4c;
+    out property <color> warn: root.dark ? #e0a840 : #9a6400;
+
+    // selected list item, tab and text
+    out property <color> selected: root.c(#1d1f24, #eceef1, #2c365a, #dbe3ff);
+    out property <color> selected-border: root.c(#30333a, #d6d9df, #2c365a, #dbe3ff);
+    out property <color> accent: root.c(#ececee, #18191c, #aebfff, #4358b8);
+    out property <color> tab: root.c(#1d1f24, #eceef1, #34406a, #d3dcff);
+    out property <color> tab-text: root.c(#ffffff, #18191c, #dfe6ff, #26367d);
+    out property <color> text-selection: root.c(#3d4a66, #cfdcf7, #3f4d80, #c9d5ff);
+
+    // buttons
+    out property <color> button: root.c(#00000000, #ffffff, #2a2f3d, #e3e7f6);
+    out property <color> button-border: root.c(#2f3238, #d3d6db, #00000000, #00000000);
+    out property <color> primary: root.c(#ececee, #18191c, #aebfff, #4358b8);
+    out property <color> primary-text: root.c(#101113, #ffffff, #14204a, #ffffff);
+    out property <color> danger: root.c(#00000000, #ffffff, #4a2630, #fbe1e3);
+    out property <color> danger-text: root.c(#f0716b, #c0271f, #ffb4b9, #a8201a);
+
+    // shapes
+    out property <length> radius: root.soft ? 14px : 6px;
+    out property <length> small-radius: root.soft ? 8px : 4px;
+    // also the height / 2 of controls: capsules in the soft skin
+    out property <length> control-radius: root.soft ? 16px : 6px;
+    out property <length> title-height: 42px;
+
+    // Tile behind the icon of what an instance runs, and the icon itself.
+    public pure function tile(software: string) -> color {
+        return software == "Folia" ? (root.dark ? #17392a : #def5e7)
+            : software == "Velocity" ? (root.dark ? #33264f : #ede6ff)
+            : software == "Paper" ? (root.dark ? #17324d : #e2eeff)
+            : root.hover;
+    }
+    public pure function tile-text(software: string) -> color {
+        return software == "Folia" ? (root.dark ? #74d99f : #197445)
+            : software == "Velocity" ? (root.dark ? #c0a4ff : #6438bd)
+            : software == "Paper" ? (root.dark ? #7cc0ff : #1d5fb8)
+            : root.muted;
+    }
+}
+
+// The names the style's own Palette uses, in the colors of the skin.
+export global Palette {
+    out property <color> foreground: Theme.foreground;
+    out property <color> background: Theme.background;
+    out property <color> alternate-background: Theme.background;
+    out property <color> control-background: Theme.field;
+    out property <color> border: Theme.border;
+    out property <color> accent-background: Theme.accent;
+    out property <color> selection-background: Theme.text-selection;
+    out property <color> selection-foreground: Theme.foreground;
+}
+
+// A small label under an icon-only button while the mouse is over it; drawn by the window.
+export global Tip {
+    in-out property <string> text;
+    // right edge and top of the label, in window coordinates
+    in-out property <length> right;
+    in-out property <length> top;
 }
 
 // Text of the window (as in MISF): keys of gui/locales/*.json, looked up in Rust.
@@ -29,13 +110,13 @@ export global T {
     }
 }
 
-// Applies Theme.appearance to the style's palette; placed once in each window.
+// Applies Theme.appearance to the style's palette (menus, Theme.dark); placed once in each window.
 export component AppearanceSync {
     width: 0;
     height: 0;
     property <int> appearance: Theme.appearance;
     function apply() {
-        Palette.color-scheme = self.appearance == 1 ? ColorScheme.light
+        StdPalette.color-scheme = self.appearance == 1 ? ColorScheme.light
             : self.appearance == 2 ? ColorScheme.dark : ColorScheme.unknown;
     }
     init => { self.apply(); }

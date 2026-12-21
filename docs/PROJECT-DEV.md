@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-22 | Base commit: `9cc7a05`
+> Last modified: 2026-12-22 | Base commit: `46d4d92`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -62,6 +62,25 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `store.rs`, `upload.rs` | Core jar store, upload and download staging |
 | `audit.rs`, `redact.rs` | Audit log; output scrubbing hook |
 
+## GUI modules (`gui`)
+
+| File | Role |
+|---|---|
+| `src/main.rs` | Window wiring and the worker that talks to the agents |
+| `src/ssh.rs` | SSH client: host key pinning, keys, the three subsystems |
+| `src/view.rs`, `src/settings_ui.rs` | Agent data to window rows; the settings page |
+| `src/config.rs`, `src/i18n.rs` | Settings file; texts from `locales/*.json` (same keys in both) |
+| `src/highlight.rs`, `src/ansi.rs` | Colors of the config editor and of the console |
+| `src/capture.rs` | Screenshots of a running window (`capture` feature only) |
+| `ui/theme.slint` | Colors, radii and sizes of both skins, dark and light |
+| `ui/widgets.slint`, `ui/icons.slint` | Buttons, fields, dropdowns, tabs; line icons |
+| `ui/app.slint`, `ui/settings.slint` | The main window; the settings page |
+
+**Skins.** `Theme.skin` is 0 (minimal lines) or 1 (soft and rounded); each has a dark and a
+light set. Take controls and `Palette` from `widgets.slint`, not from `std-widgets.slint`, and
+colors from `Theme`, never as literals. `ListView` and `ScrollView` still come from the
+standard widgets. Check a new screen in all four combinations.
+
 ## Build and test
 
 Cargo writes build output where `.cargo/config.toml` says (not tracked by git; a local
@@ -73,4 +92,9 @@ cd gui   && cargo test && cargo clippy --all-targets
 ```
 
 The agent's SSH tests start a real SSH server on 127.0.0.1 and talk to it as the GUI does.
+To review the look, build with `--features capture` and set `ALIGN_GUI_CAPTURE=<folder>`; the
+GUI saves screenshots there and quits. `ALIGN_GUI_CAPTURE_INPUT` runs a list of clicks, typed
+text and shots (see `input_steps` in `capture.rs`), `ALIGN_GUI_CAPTURE_MS` is the time between
+steps, and `ALIGN_GUI_CONFIG` picks another settings file.
+
 The Docker image is built by `deploy/setup.sh` (`docker compose up -d --build`).

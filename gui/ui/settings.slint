@@ -1,7 +1,9 @@
 // Settings: a page of the main window, picked in the title bar. Pages: Sources, with a tab per
 // source for Connection (0) and Core jars (1); Preferences (2), About (3).
 // Its state is the SettingsState global, so Rust sets it on the main window.
-import { Button, LineEdit, ComboBox, CheckBox, ScrollView, ListView, Palette } from "std-widgets.slint";
+import { ScrollView, ListView } from "std-widgets.slint";
+import { Button, LineEdit, ComboBox, CheckBox, Palette } from "widgets.slint";
+import { Icons } from "icons.slint";
 import { Theme, AppearanceSync, T } from "theme.slint";
 import { SideScrollBar } from "scroll_bar.slint";
 
@@ -28,8 +30,8 @@ component NavItem inherits Rectangle {
     in property <bool> selected;
     callback clicked();
     height: 34px;
-    border-radius: 5px;
-    background: root.selected ? Palette.selection-background.transparentize(55%) : ta.has-hover ? Palette.foreground.transparentize(90%) : transparent;
+    border-radius: Theme.control-radius;
+    background: root.selected ? Theme.tab : ta.has-hover ? Theme.hover : transparent;
     accessible-role: tab;
     accessible-label: root.text;
     ta := TouchArea {
@@ -38,6 +40,7 @@ component NavItem inherits Rectangle {
     Text {
         x: 12px;
         text: root.text;
+        color: root.selected ? Theme.tab-text : Theme.foreground;
         vertical-alignment: center;
         font-weight: root.selected ? 700 : Theme.font-weight;
     }
@@ -146,6 +149,8 @@ export global SettingsState {
     callback download-core(int, string, bool, string);
 
     // ------------------------------------------------------------ preferences / about
+    // 0 minimal lines, 1 soft and rounded
+    in-out property <int> skin;
     in-out property <int> appearance;
     in-out property <int> font;
     in-out property <int> language;
@@ -170,7 +175,7 @@ export component SettingsPage inherits Rectangle {
         // ------------------------------------------------------------ page list
         Rectangle {
             width: 180px;
-            background: Palette.alternate-background;
+            Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
             VerticalLayout {
                 padding: 8px;
                 spacing: 2px;
@@ -191,8 +196,7 @@ export component SettingsPage inherits Rectangle {
           // the source list
           Rectangle {
             width: 230px;
-            border-width: 1px;
-            border-color: Palette.border;
+            Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
             VerticalLayout {
               padding: 6px;
               spacing: 2px;
@@ -202,8 +206,8 @@ export component SettingsPage inherits Rectangle {
                 vertical-stretch: 1;
                 for src in SettingsState.sources: Rectangle {
                   height: 44px;
-                  border-radius: 4px;
-                  background: src.id == SettingsState.cur-source ? Palette.selection-background.transparentize(55%) : sta.has-hover ? Palette.foreground.transparentize(92%) : transparent;
+                  border-radius: Theme.radius;
+                  background: src.id == SettingsState.cur-source ? Theme.selected : sta.has-hover ? Theme.hover : transparent;
                   sta := TouchArea { clicked => { SettingsState.pick-source(src.id); } }
                   HorizontalLayout {
                     padding-left: 6px;
@@ -216,13 +220,14 @@ export component SettingsPage inherits Rectangle {
                     Dot { background: src.color; y: (parent.height - self.height) / 2; }
                     VerticalLayout {
                       alignment: center;
+                      horizontal-stretch: 1;
                       Text { text: src.name; overflow: elide; font-weight: 700; color: src.visible ? Palette.foreground : Theme.muted; }
                       Text { text: src.address != "" ? src.address : T.get("source.no_address"); font-size: 11px; color: Theme.muted; overflow: elide; }
                     }
                   }
                 }
               }
-              Button { text: T.get("source.add"); clicked => { SettingsState.add-source(); } }
+              Button { text: T.get("source.add"); icon: Icons.plus; clicked => { SettingsState.add-source(); } }
             }
           }
           if SettingsState.cur-source == "": Text {
@@ -415,6 +420,7 @@ export component SettingsPage inherits Rectangle {
                         }
                         Button {
                             text: T.get("source.remove");
+                            danger: true;
                             clicked => {
                                 if (SettingsState.remove-pending) {
                                     SettingsState.remove-pending = false;
@@ -473,6 +479,7 @@ export component SettingsPage inherits Rectangle {
                     }
                     Button {
                         text: T.get("core.download");
+                        icon: Icons.download;
                         primary: true;
                         enabled: root.connected && !SettingsState.core-busy && SettingsState.dl-versions.length > 0;
                         clicked => {
@@ -510,6 +517,7 @@ export component SettingsPage inherits Rectangle {
                     }
                     Button {
                         text: T.get("core.upload");
+                        icon: Icons.upload;
                         primary: true;
                         enabled: root.connected && !SettingsState.core-busy;
                         clicked => { SettingsState.upload-core-jar(SettingsState.new-core-name); }
@@ -541,6 +549,7 @@ export component SettingsPage inherits Rectangle {
                     if SettingsState.core-delete-pending != j.name: Rectangle { horizontal-stretch: 1; }
                     if SettingsState.core-delete-pending != j.name: Button {
                         text: T.get("detail.delete");
+                        danger: true;
                         enabled: root.connected && !SettingsState.core-busy;
                         clicked => { SettingsState.core-delete-pending = j.name; }
                     }
@@ -558,6 +567,7 @@ export component SettingsPage inherits Rectangle {
                     if SettingsState.core-delete-pending == j.name: Button {
                         text: T.get("common.delete");
                         primary: true;
+                        danger: true;
                         enabled: !SettingsState.core-busy;
                         clicked => {
                             SettingsState.delete-core-jar(j.name);
@@ -588,6 +598,15 @@ export component SettingsPage inherits Rectangle {
             spacing: 10px;
             alignment: start;
             Heading { text: T.get("settings.nav_preferences"); }
+            HorizontalLayout {
+                spacing: 8px;
+                Label { text: T.get("prefs.skin"); }
+                ComboBox {
+                    model: [T.get("prefs.skin_minimal"), T.get("prefs.skin_soft")];
+                    current-index <=> SettingsState.skin;
+                    selected => { SettingsState.prefs-changed(); }
+                }
+            }
             HorizontalLayout {
                 spacing: 8px;
                 Label { text: T.get("prefs.appearance"); }
@@ -652,8 +671,10 @@ export component SettingsPage inherits Rectangle {
         Rectangle {
             width: min(560px, root.width - 40px);
             height: min(layout.preferred-height, root.height - 40px);
-            background: Palette.background;
-            border-radius: 8px;
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: Theme.selected-border;
+            border-radius: Theme.radius + 2px;
             layout := VerticalLayout {
                 padding: 16px;
                 spacing: 10px;

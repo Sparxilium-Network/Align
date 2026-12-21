@@ -21,6 +21,8 @@ type Action = Box<dyn Fn(&AppWindow, &SettingsState)>;
 enum Step {
     Wait,
     Run(Action),
+    /// The window as it is.
+    Save(&'static str),
     SaveMain(&'static str),
     SaveSettings(&'static str),
 }
@@ -213,6 +215,11 @@ fn steps(select: Option<String>) -> Vec<Step> {
         v.push(Step::SaveMain("main-folded.png"));
         v.push(run(move |ui, _| ui.invoke_toggle_source(id2.clone().into())));
     }
+    // ALIGN_GUI_CAPTURE_INPUT=<step>;<step>: only these steps, then quit (see `input_steps`).
+    if let Ok(script) = std::env::var("ALIGN_GUI_CAPTURE_INPUT") {
+        v.extend(input_steps(&script));
+        return v;
+    }
     v.push(run(|ui, _| crate::settings_ui::show(ui, Some(0))));
     v.push(Step::SaveSettings("settings-connection.png"));
     // ALIGN_GUI_CAPTURE_SOURCES=<id>,<id>: show each source's connection tab.
@@ -229,6 +236,51 @@ fn steps(select: Option<String>) -> Vec<Step> {
     v.push(Step::SaveSettings("settings-preferences.png"));
     v.push(run(|_, sw| sw.set_page(3)));
     v.push(Step::SaveSettings("settings-about.png"));
+    v
+}
+
+/// Real mouse and key events, to review the controls: `page:<n>` (settings page), `main`,
+/// `tab:<n>`, `dialog:<name>`, `move:<x>,<y>`, `click:<x>,<y>`, `type:<text>`, `shot:<name>`.
+fn input_steps(script: &str) -> Vec<Step> {
+    use slint::platform::{PointerEventButton, WindowEvent};
+    fn point(s: &str) -> slint::LogicalPosition {
+        let (x, y) = s.split_once(',').unwrap_or((s, "0"));
+        slint::LogicalPosition::new(x.trim().parse().unwrap_or(0.0), y.trim().parse().unwrap_or(0.0))
+    }
+    let mut v = Vec::new();
+    for step in script.split(';') {
+        let (op, arg) = step.split_once(':').unwrap_or((step, ""));
+        let arg = arg.to_string();
+        let number = arg.parse::<i32>().unwrap_or(0);
+        v.push(match op.trim() {
+            "page" => run(move |ui, _| crate::settings_ui::show(ui, Some(number))),
+            "main" => run(|ui, _| ui.global::<WindowCtl>().set_view(0)),
+            "tab" => run(move |ui, _| ui.set_detail_tab(number)),
+            "dialog" => run(move |ui, _| {
+                ui.set_dialog(arg.clone().into());
+                if arg == "create" {
+                    ui.invoke_open_create();
+                }
+            }),
+            "move" => run(move |ui, _| ui.window().dispatch_event(WindowEvent::PointerMoved { position: point(&arg) })),
+            "click" => run(move |ui, _| {
+                let (position, button) = (point(&arg), PointerEventButton::Left);
+                let w = ui.window();
+                w.dispatch_event(WindowEvent::PointerMoved { position });
+                w.dispatch_event(WindowEvent::PointerPressed { position, button });
+                w.dispatch_event(WindowEvent::PointerReleased { position, button });
+            }),
+            "type" => run(move |ui, _| {
+                for ch in arg.chars() {
+                    let text = slint::SharedString::from(ch);
+                    ui.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+                    ui.window().dispatch_event(WindowEvent::KeyReleased { text });
+                }
+            }),
+            "shot" => Step::Save(Box::leak(format!("{arg}.png").into_boxed_str())),
+            _ => Step::Wait,
+        });
+    }
     v
 }
 
@@ -408,8 +460,10 @@ pub fn start(ui: &AppWindow) {
     let steps = steps(std::env::var("ALIGN_GUI_CAPTURE_SELECT").ok());
     let ui = ui.as_weak();
     let next = Rc::new(Cell::new(0));
+    // ALIGN_GUI_CAPTURE_MS: time between steps.
+    let interval = std::env::var("ALIGN_GUI_CAPTURE_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(1500);
     let timer = slint::Timer::default();
-    timer.start(slint::TimerMode::Repeated, Duration::from_millis(1500), move || {
+    timer.start(slint::TimerMode::Repeated, Duration::from_millis(interval), move || {
         let Some(ui) = ui.upgrade() else { return };
         let sw = ui.global::<SettingsState>();
         let save = |w: &slint::Window, name: &str| {
@@ -422,6 +476,7 @@ pub fn start(ui: &AppWindow) {
         match steps.get(n) {
             Some(Step::Wait) => {}
             Some(Step::Run(f)) => f(&ui, &sw),
+            Some(Step::Save(name)) => save(ui.window(), name),
             Some(Step::SaveMain(name)) => {
                 ui.global::<WindowCtl>().set_view(0);
                 save(ui.window(), name);

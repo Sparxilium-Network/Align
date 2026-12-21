@@ -35,6 +35,7 @@ impl Ctx {
 
 pub fn apply_theme(ui: &AppWindow, s: &Settings) {
     let theme = ui.global::<Theme>();
+    theme.set_skin(config::index_of(&config::SKINS, &s.skin));
     theme.set_appearance(config::index_of(&config::APPEARANCES, &s.appearance));
     theme.set_font(config::index_of(&config::FONTS, &s.font));
 }
@@ -421,6 +422,7 @@ fn scan(sw: &SettingsState) {
 pub fn init(ctx: &Ctx, ui: &AppWindow, s: &Settings) {
     CTX.with(|c| *c.borrow_mut() = Some(ctx.clone()));
     let sw = &ui.global::<SettingsState>();
+    sw.set_skin(config::index_of(&config::SKINS, &s.skin));
     sw.set_appearance(config::index_of(&config::APPEARANCES, &s.appearance));
     sw.set_font(config::index_of(&config::FONTS, &s.font));
     sw.set_language(config::index_of(&config::LANGUAGES, &s.language));
@@ -553,6 +555,7 @@ pub fn init(ctx: &Ctx, ui: &AppWindow, s: &Settings) {
         let sw = ui.global::<SettingsState>();
         let language_changed = {
             let mut s = c.prefs.borrow_mut();
+            s.skin = config::code_at(&config::SKINS, sw.get_skin()).into();
             s.appearance = config::code_at(&config::APPEARANCES, sw.get_appearance()).into();
             s.font = config::code_at(&config::FONTS, sw.get_font()).into();
             let language = config::code_at(&config::LANGUAGES, sw.get_language());

@@ -5,7 +5,7 @@
 //         sv := ListView { vertical-scrollbar-policy: always-off; ... }
 //         SideScrollBar { content-height: sv.content-height; visible-height: sv.visible-height; value <=> sv.content-y; }
 //     }
-import { Palette } from "std-widgets.slint";
+import { Palette } from "theme.slint";
 
 export component SideScrollBar inherits Rectangle {
     in property <length> content-height;
@@ -28,9 +28,6 @@ export component SideScrollBar inherits Rectangle {
     }
 
     width: 12px;
-    background: Palette.alternate-background;
-    border-width: 1px;
-    border-color: Palette.border;
 
     thumb := Rectangle {
         visible: root.can-scroll;
@@ -39,7 +36,7 @@ export component SideScrollBar inherits Rectangle {
         height: root.can-scroll ? max(24px, min(parent.height, parent.height * root.visible-height / root.content-height)) : 0px;
         y: root.can-scroll ? (parent.height - self.height) * (-root.value / root.maximum) : 0px;
         border-radius: 3px;
-        background: root.dragging || ta.has-hover ? Palette.foreground.transparentize(40%) : Palette.foreground.transparentize(65%);
+        background: root.dragging || ta.has-hover ? Palette.foreground.transparentize(40%) : Palette.foreground.transparentize(75%);
     }
 
     ta := TouchArea {

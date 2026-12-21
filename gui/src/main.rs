@@ -1553,6 +1553,7 @@ fn push_ui(st: &mut State, ui: &Weak<AppWindow>) {
     let plugins = view::plugin_rows(&st.plugins);
     let plugin_busy = st.plugin_busy;
     let kind = detail.as_ref().and_then(|d| d["kind"].as_str()).unwrap_or("").to_string();
+    let software = detail.as_ref().map(|d| { let (n, v) = view::software(d); (n, v.to_string()) }).unwrap_or_default();
     let core_rows = st.core.rows.take();
     let (core_msg, core_err, core_busy) = (st.core.message.clone(), st.core.error, st.core.busy);
     let core_versions = st.core.versions.take();
@@ -1598,6 +1599,8 @@ fn push_ui(st: &mut State, ui: &Weak<AppWindow>) {
         ui.set_facts(model(facts));
         ui.set_plugins(model(plugins));
         ui.set_d_kind(kind.into());
+        ui.set_d_software(software.0.into());
+        ui.set_d_software_version(software.1.into());
         ui.set_core_names(model(core_names.iter().map(SharedString::from).collect()));
         ui.set_create_source_ids(model(create_sources.iter().map(|(id, _)| SharedString::from(id)).collect()));
         ui.set_create_source_names(model(create_sources.iter().map(|(_, n)| SharedString::from(n)).collect()));

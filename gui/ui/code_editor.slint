@@ -6,9 +6,9 @@
 // is then drawn (almost) transparent; its cursor would be too, so one is drawn here.
 // The colors only show while `colored-source` is the text as it is now: while typing, and while
 // an IME composition is open, the input draws its own text until Rust has made new colors.
-import { ScrollView, Palette } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { SideScrollBar } from "scroll_bar.slint";
-import { T } from "theme.slint";
+import { T, Theme, Palette } from "theme.slint";
 
 export component CodeEditor inherits Rectangle {
     in-out property <string> text <=> ti.text;
@@ -38,7 +38,7 @@ export component CodeEditor inherits Rectangle {
 
     forward-focus: ti;
     background: Palette.control-background;
-    border-radius: 4px;
+    border-radius: Theme.radius;
     border-width: 1px;
     border-color: ti.has-focus ? Palette.accent-background : Palette.border;
 
@@ -75,7 +75,7 @@ export component CodeEditor inherits Rectangle {
             }
         }
         HorizontalLayout {
-            padding: 1px;
+            padding: 5px;
             sv := ScrollView {
                 vertical-scrollbar-policy: always-off;
                 content-width: max(self.visible-width, ti.preferred-width + 8px);
