@@ -39,6 +39,152 @@ ask() {
   printf '%s' "${a:-$2}"
 }
 
+# ---- GUI admin keys ----------------------------------------------------------
+# kblobs/klines/kdescs: the listed keys (blob, full line, label); ksel: blob -> 1 when allowed
+KEY_RE='(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa|ssh-dss|sk-[a-z0-9@.-]+) [A-Za-z0-9+/]+=*( .*)?$'
+kblobs=() klines=() kdescs=() kskipped=()
+declare -A ksel=()
+TUI=
+
+# ensure_gum: gum (https://github.com/charmbracelet/gum) draws the key list. Installed from the
+# system's own APT repositories when missing; without it the prompts are plain text.
+ensure_gum() {
+  [ -z "${ALIGN_SETUP_PLAIN:-}" ] && [ -t 0 ] && [ -t 1 ] || return 1
+  command -v gum >/dev/null && return 0
+  if command -v apt-get >/dev/null; then
+    echo "  installing gum (draws the key list) with apt ..."
+    DEBIAN_FRONTEND=noninteractive apt-get -qq install -y gum >/dev/null 2>&1 || true
+  fi
+  command -v gum >/dev/null
+}
+
+cancelled() { fail "Setup cancelled; the admin keys were not changed."; }
+
+admin_key_count() {
+  grep -cE '^(ssh-ed25519|ecdsa-sha2-nistp(384|521)) ' "$CONF/admin_keys" 2>/dev/null || true
+}
+
+# host_login_users: regular accounts that can log in (UID_MIN..UID_MAX, a real shell)
+host_login_users() {
+  local min max
+  min=$(awk '$1 == "UID_MIN" {print $2}' /etc/login.defs 2>/dev/null); min=${min:-1000}
+  max=$(awk '$1 == "UID_MAX" {print $2}' /etc/login.defs 2>/dev/null); max=${max:-60000}
+  getent passwd | awk -F: -v min="$min" -v max="$max" \
+    '$3 >= min && $3 <= max && $7 !~ /(nologin|false|sync)$/ {print $1}' | sort -u
+}
+
+# add_key SOURCE KEYLINE [allow]: list a key once; "allow" ticks it, also when already listed.
+# Returns 1 when the key type is not supported or ssh-keygen cannot read it.
+add_key() {
+  local type blob comment fp i
+  type=${2%% *}; blob=${2#* }; blob=${blob%% *}
+  comment=${2#"$type $blob"}; comment=$(printf '%s' "${comment# }" | tr -d '[:cntrl:]')
+  case $type in
+    ssh-ed25519 | ecdsa-sha2-nistp384 | ecdsa-sha2-nistp521) ;;
+    *) kskipped+=("$1: $type ${comment:-(no comment)}"); return 1 ;;
+  esac
+  if command -v ssh-keygen >/dev/null; then
+    fp=$(printf '%s %s\n' "$type" "$blob" | ssh-keygen -lf - 2>/dev/null | awk '{print $2}') || fp=
+    [ -n "$fp" ] || { kskipped+=("$1: unreadable $type key ${comment:-(no comment)}"); return 1; }
+  else
+    fp="...${blob: -16}"
+  fi
+  [ "${3:-}" = allow ] && ksel[$blob]=1
+  for i in "${kblobs[@]}"; do [ "$i" = "$blob" ] && return 0; done
+  kblobs+=("$blob"); klines+=("$type $blob${comment:+ $comment}")
+  # The number keeps labels unique. gum splits --selected at commas, so commas become U+201A.
+  kdescs+=("${#kblobs[@]}. [$1] ${type#ecdsa-sha2-} ${comment//,/‚} $fp")
+}
+
+# collect_keys: keys already allowed (ticked), then keys found in authorized_keys (not ticked)
+collect_keys() {
+  local u home f raw key
+  while IFS= read -r raw || [ -n "$raw" ]; do
+    key=$(printf '%s' "$raw" | grep -oE "^$KEY_RE" || true)
+    [ -z "$key" ] || add_key allowed "$key" allow || true
+  done <"$CONF/admin_keys"
+  for u in root $(host_login_users); do
+    home=$(getent passwd "$u" | cut -d: -f6)
+    f=$home/.ssh/authorized_keys
+    [ -r "$f" ] || continue
+    while IFS= read -r raw || [ -n "$raw" ]; do
+      case $raw in '' | '#'*) continue ;; esac
+      key=$(printf '%s' "$raw" | grep -oE "$KEY_RE" || true)
+      [ -z "$key" ] || add_key "$u" "$key" || true
+    done <"$f"
+  done
+}
+
+# pick_keys: tick the allowed keys (gum: arrows, Space, Enter; plain: numbers toggle)
+pick_keys() {
+  local i answer line tok
+  if [ -n "$TUI" ]; then
+    local -a pre=() sel=()
+    for i in "${!kblobs[@]}"; do [ -n "${ksel[${kblobs[$i]}]:-}" ] && pre+=("${kdescs[$i]}"); done
+    [ ${#pre[@]} -gt 0 ] && sel=(--selected "$(IFS=,; printf '%s' "${pre[*]}")")
+    answer=$(gum choose --no-limit --header "Admin keys (Space = tick, Enter = done)" \
+      "${sel[@]}" "${kdescs[@]}") || cancelled
+    ksel=()
+    while IFS= read -r line; do
+      for i in "${!kdescs[@]}"; do
+        if [ "${kdescs[$i]}" = "$line" ]; then ksel[${kblobs[$i]}]=1; echo "    $line"; fi
+      done
+    done <<<"$answer"
+    return 0
+  fi
+  while :; do
+    for i in "${!kblobs[@]}"; do
+      printf '    [%s] %s\n' "$([ -n "${ksel[${kblobs[$i]}]:-}" ] && echo x || echo ' ')" "${kdescs[$i]}"
+    done
+    read -r -p "  Numbers to toggle (Enter = done): " line || line=
+    [ -z "$line" ] && return 0
+    for tok in ${line//[!0-9]/ }; do
+      i=$((10#$tok - 1))
+      [ "$i" -ge 0 ] && [ "$i" -lt ${#kblobs[@]} ] || { warn "no key number $tok"; continue; }
+      if [ -n "${ksel[${kblobs[$i]}]:-}" ]; then unset "ksel[${kblobs[$i]}]"; else ksel[${kblobs[$i]}]=1; fi
+    done
+  done
+}
+
+# confirm_paste: exit status 0 to paste a key; the default is yes while no key is allowed
+confirm_paste() {
+  local a rc=0 def=false hint="y/N"
+  [ ${#ksel[@]} -eq 0 ] && { def=true; hint="Y/n"; }
+  if [ -n "$TUI" ]; then
+    gum confirm --default="$def" "Paste another public key (content of a .pub file)?" || rc=$?
+    [ "$rc" -le 1 ] || cancelled
+    return "$rc"
+  fi
+  read -r -p "  Paste another public key (content of a .pub file)? [$hint] " a || a=n
+  case $a in [Yy]*) return 0 ;; '') [ "$def" = true ] ;; *) return 1 ;; esac
+}
+
+paste_key() {
+  local line key
+  if [ -n "$TUI" ]; then
+    line=$(gum input --char-limit 0 --width 100 --header "Public key (one line)" \
+      --placeholder "ssh-ed25519 AAAA... name@pc") || cancelled
+  else
+    read -r -p "  key: " line || line=
+  fi
+  key=$(printf '%s' "$line" | grep -oE "^$KEY_RE" || true)
+  if [ -z "$key" ]; then warn "not a public key line; nothing added"
+  elif add_key pasted "$key" allow; then ok "added: ${key%% *} $(printf '%s' "$key" | cut -d' ' -f3- | tr -d '[:cntrl:]')"
+  else warn "not added: use a readable Ed25519, ECDSA P-384 or P-521 key"; fi
+}
+
+write_admin_keys() {
+  local i tmp=$CONF/admin_keys.tmp
+  {
+    echo "# Admin keys for the Align GUI. Written by setup.sh; run it again to change them."
+    for i in "${!kblobs[@]}"; do
+      [ -z "${ksel[${kblobs[$i]}]:-}" ] || printf '%s\n' "${klines[$i]}"
+    done
+  } >"$tmp"
+  chown root:root "$tmp"; chmod 644 "$tmp"
+  mv "$tmp" "$CONF/admin_keys"
+}
+
 MODE=${1:-}
 case $MODE in "" | upgrade) ;; *) echo "Usage: sudo ./setup.sh [upgrade]" >&2; exit 2 ;; esac
 
@@ -95,30 +241,35 @@ ok "$DATA (uid $SERVICE_UID), $CONF/admin_keys (root, read-only in the container
 
 if [ "$MODE" != upgrade ]; then
   bold "6. GUI admin keys ($CONF/admin_keys)"
-  n=$(grep -cE '^(ssh-ed25519|ecdsa-sha2-nistp(384|521)) ' "$CONF/admin_keys" || true)
-  echo "  $n key(s) now. Paste a public key line (ssh-ed25519 / ecdsa P-384 / P-521) to add one,"
-  echo "  or press Enter to keep the list. The GUI shows its key under Settings > Connections."
-  while :; do
-    read -r -p "  key: " line </dev/tty || line=
-    [ -z "$line" ] && break
-    if ! printf '%s\n' "$line" | grep -qE '^(ssh-ed25519|ecdsa-sha2-nistp(384|521)) [A-Za-z0-9+/=]+( .*)?$'; then
-      warn "not a supported public key line; skipped"; continue
-    fi
-    tmp=$(mktemp); printf '%s\n' "$line" >"$tmp"
-    if command -v ssh-keygen >/dev/null && ! ssh-keygen -lf "$tmp" >/dev/null 2>&1; then
-      rm -f "$tmp"; warn "ssh-keygen cannot read this key; skipped"; continue
-    fi
-    rm -f "$tmp"
-    if grep -qF "$(printf '%s' "$line" | awk '{print $2}')" "$CONF/admin_keys"; then
-      ok "already listed"
-    else
-      printf '%s\n' "$line" >>"$CONF/admin_keys"; ok "added"
-    fi
-  done
+  KEYS_BEFORE=$(admin_key_count)
+  collect_keys
+  if [ ${#kskipped[@]} -gt 0 ]; then
+    echo "  Not listed (only Ed25519, ECDSA P-384 and P-521 work):"
+    printf '    %s\n' "${kskipped[@]}"
+  fi
+  if ensure_gum; then TUI=1; else TUI=; warn "Using plain text prompts."; fi
+  if [ ${#kblobs[@]} -eq 0 ]; then
+    echo "  No key is allowed yet, and none was found in this host's authorized_keys files."
+  else
+    echo "  Whoever holds a ticked key has full control of the servers through the GUI."
+    echo "  Listed: keys already allowed, and keys in this host's authorized_keys files."
+    pick_keys
+  fi
+  while confirm_paste; do paste_key; done
+  write_admin_keys
+  n=$(admin_key_count)
+  if [ "$n" -gt 0 ]; then ok "$n admin key(s) allowed"
+  else warn "no admin key: the SSH port stays closed and the GUI cannot connect"; fi
 fi
 
 bold "7. Build and start"
+OLD_ID=$(docker inspect -f '{{.Id}} {{.State.Running}}' align 2>/dev/null || true)
 docker compose up -d --build --remove-orphans
+# An agent that started without any key keeps its SSH port closed until it is restarted.
+if [ "${KEYS_BEFORE:-}" = 0 ] && [ "$(admin_key_count)" -gt 0 ] \
+  && [ "$OLD_ID" = "$(docker inspect -f '{{.Id}} {{.State.Running}}' align)" ]; then
+  docker compose restart
+fi
 for _ in $(seq 1 30); do
   if docker logs align 2>&1 | grep -qE 'SSH \(GUI\) listening|SSH port stays closed'; then break; fi
   sleep 1

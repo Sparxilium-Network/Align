@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-22 | Base commit: `9cc7a05`
+> Last modified: 2026-12-22 | Base commit: `6ed4891`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -30,7 +30,11 @@ sudo ./setup.sh
 | Data folder | `/srv/align` | Every instance, jar, backup and Java runtime. Put it on the disk that holds your existing servers, so they can be moved in without copying. |
 | GUI address | `0.0.0.0:3320` | SSH listen address. The container uses the host network, so prefer the LAN or VPN address of the host. |
 | Minecraft EULA | no | Needed only to create new servers. Imported servers keep their own `eula.txt`. |
-| Admin keys | – | Paste the GUI's public key (Ed25519, ECDSA P-384 or P-521). The GUI shows it under Settings > Connections. |
+| Admin keys | – | Tick keys with the arrow keys and Space. Listed: keys already allowed, and the keys in this host's `authorized_keys` files (never ticked for you). You can also paste a public key: the content of the `.pub` file next to the private key the GUI uses. Ed25519, ECDSA P-384 or P-521. |
+
+The key list is drawn by [gum](https://github.com/charmbracelet/gum), installed with apt when the
+system's repositories have it. Otherwise, or with `sudo ALIGN_SETUP_PLAIN=1 ./setup.sh`, the same
+step uses plain text prompts. To remove a key, run `sudo ./setup.sh` again and untick it.
 
 It writes `deploy/.env` and `/etc/align/admin_keys` (owned by root, mounted read-only into the
 container), gives the data folder to uid 10001, builds the image and starts the container. At

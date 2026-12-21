@@ -1,6 +1,6 @@
 # 部署 Align agent
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`9cc7a05`
+> 最後修改：2026-12-22 ｜ 基於 commit：`6ed4891`
 
 [English](../DEPLOY.md)
 
@@ -29,7 +29,9 @@ sudo ./setup.sh
 | 資料資料夾 | `/srv/align` | 所有實例、jar、備份和 Java 都放在這裡。請放在既有伺服器所在的同一顆硬碟，匯入時才不必複製。 |
 | GUI 位址 | `0.0.0.0:3320` | SSH 監聽位址。容器使用主機網路，建議填主機的區網或 VPN 位址。 |
 | Minecraft EULA | 否 | 只有新建伺服器時需要。匯入的伺服器沿用它自己的 `eula.txt`。 |
-| 管理員金鑰 | – | 貼上 GUI 的公鑰，支援 Ed25519、ECDSA P-384 或 P-521。公鑰可在 GUI 的「設定 > 連線」找到。 |
+| 管理員金鑰 | – | 用方向鍵和空白鍵勾選。清單包含已允許的金鑰，以及這台主機各帳號 `authorized_keys` 裡的金鑰（不會自動勾選）。也可以貼上公鑰，也就是 GUI 所用私鑰旁邊那個 `.pub` 檔的內容。支援 Ed25519、ECDSA P-384 或 P-521。 |
+
+金鑰清單由 [gum](https://github.com/charmbracelet/gum) 顯示，系統套件庫有的話會用 apt 自動安裝。沒有 gum，或以 `sudo ALIGN_SETUP_PLAIN=1 ./setup.sh` 執行時，同一步驟改用純文字提示。要移除金鑰，重新執行 `sudo ./setup.sh` 並取消勾選。
 
 腳本完成的事：
 
