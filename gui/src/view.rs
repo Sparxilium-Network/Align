@@ -58,6 +58,19 @@ fn fmt_uptime(secs: u64) -> String {
     }
 }
 
+/// What an instance runs, for the badge: "Paper", "Folia" or "Velocity", its version and the
+/// badge color. The name is empty when the agent could not read the core jar.
+pub fn software(i: &Value) -> (&'static str, &str, slint::Color) {
+    let (name, rgb) = match i["software"].as_str() {
+        Some("paper") => ("Paper", 0x2f6fb3),
+        Some("folia") => ("Folia", 0x2e7d4f),
+        Some("velocity") => ("Velocity", 0x7a5cc0),
+        _ if i["kind"] == "velocity" => ("Velocity", 0x7a5cc0),
+        _ => ("", 0),
+    };
+    (name, i["software_version"].as_str().unwrap_or(""), slint::Color::from_argb_encoded(0xff00_0000 | rgb))
+}
+
 /// The instances of one source, in list order.
 pub fn rows(list: &[Value], stats: &Value) -> Vec<InstRow> {
     list.iter()
@@ -67,8 +80,12 @@ pub fn rows(list: &[Value], stats: &Value) -> Vec<InstRow> {
             let s = stats_of(stats, &n);
             let status = i["status"].as_str().unwrap_or("?").to_string();
             let busy = i["busy"].as_str().map(|b| format!(" · {b}")).unwrap_or_default();
+            let (software, version, software_color) = software(i);
             InstRow {
                 proxy: i["kind"] == "velocity",
+                software: software.into(),
+                software_version: version.into(),
+                software_color,
                 group_start: idx > 0,
                 status_color: status_color(&status),
                 status: format!("{}{busy}", crate::i18n::status(&status)).into(),
@@ -105,8 +122,11 @@ pub fn facts(d: &Value, s: Option<&Value>) -> Vec<Fact> {
         }
     };
     let str_of = |k: &str| d[k].as_str().unwrap_or("").to_string();
-    let kind = tr(if d["kind"] == "velocity" { "fact.kind_proxy" } else { "fact.kind_server" });
-    add("fact.kind", kind.into());
+    let kind = match software(d) {
+        ("", ..) => tr("fact.kind_server").to_string(),
+        (name, version, _) => format!("{name} {version}").trim().to_string(),
+    };
+    add("fact.kind", kind);
     add("fact.core_jar", str_of("core_jar"));
     // Read from the server's own config: missing when it is not set there.
     add("fact.game_port", d["game_port"].as_u64().map(|p| p.to_string()).unwrap_or_default());
@@ -881,11 +901,14 @@ mod tests {
     fn rows_are_flat() {
         let list = json!([
             {"name": "a", "kind": "server", "status": "stopped"},
-            {"name": "proxy", "kind": "velocity", "status": "running", "online_players": 3},
+            {"name": "proxy", "kind": "velocity", "software": "velocity", "software_version": "4.4.1", "status": "running", "online_players": 3},
         ]);
         let r = rows(list.as_array().unwrap(), &Value::Null);
         let names: Vec<_> = r.iter().map(|r| (r.name.to_string(), r.proxy, r.group_start)).collect();
         assert_eq!(names, [("a".into(), false, false), ("proxy".into(), true, true)]);
+        assert_eq!(r[0].software, "", "unknown jar: no badge");
+        assert_eq!((r[1].software.as_str(), r[1].software_version.as_str()), ("Velocity", "4.4.1"));
+        assert_eq!(software(&json!({"kind": "server", "software": "folia"})).0, "Folia");
         assert_eq!((r[0].players.as_str(), r[1].players.as_str()), ("-", "3"));
     }
 

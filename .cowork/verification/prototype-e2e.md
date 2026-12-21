@@ -25,3 +25,6 @@
 ## 待測
 - `--allow-copy`、數百 GB 且檔案數很多的伺服器（rename 是瞬間，但 chown 與連結檢查會隨檔案數增加）。
 - 真正的玩家連線、Velocity、主機重新開機後的自動啟動。
+
+## 軟體類型顯示（2026-12-22）
+- agent 新增 software 與 software_version 欄位（讀核心 jar，依檔案大小與修改時間快取），GUI 顯示 Paper／Folia／Velocity 標籤與版本。

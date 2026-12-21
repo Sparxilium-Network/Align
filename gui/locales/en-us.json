@@ -135,7 +135,6 @@
   "fact.imported": "Imported",
   "fact.java": "Java",
   "fact.kind": "Kind",
-  "fact.kind_proxy": "Velocity proxy",
   "fact.kind_server": "Paper/Folia server",
   "fact.last_exit": "Last exit",
   "fact.memory": "Memory (-Xmx)",

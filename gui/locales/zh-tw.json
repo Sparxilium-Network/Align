@@ -135,7 +135,6 @@
   "fact.imported": "匯入的伺服器",
   "fact.java": "Java",
   "fact.kind": "類型",
-  "fact.kind_proxy": "Velocity 代理",
   "fact.kind_server": "Paper/Folia 伺服器",
   "fact.last_exit": "上次結束",
   "fact.memory": "記憶體 (-Xmx)",

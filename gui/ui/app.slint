@@ -20,8 +20,12 @@ export struct InstRow {
     folded: bool,
     // "no instances" under a connected source
     empty: bool,
-    // a Velocity proxy (badge)
+    // a Velocity proxy (bold name)
     proxy: bool,
+    // "Paper", "Folia" or "Velocity" (badge; empty when unknown) and its version
+    software: string,
+    software-version: string,
+    software-color: color,
     // not the first instance of its source (separator above)
     group-start: bool,
     status: string,
@@ -524,12 +528,13 @@ export component AppWindow inherits Window {
                                             Text { text: inst.name; overflow: elide; font-weight: inst.proxy ? 700 : 400; }
                                             HorizontalLayout {
                                                 spacing: 4px;
-                                                if inst.proxy: Rectangle {
-                                                    width: 36px;
+                                                if inst.software != "": Rectangle {
+                                                    width: badge.preferred-width + 8px;
                                                     border-radius: 3px;
-                                                    background: #7a5cc0;
-                                                    Text { text: "PROXY"; font-size: 9px; font-weight: 700; color: white; }
+                                                    background: inst.software-color;
+                                                    badge := Text { text: inst.software; font-size: 9px; font-weight: 700; color: white; }
                                                 }
+                                                if inst.software-version != "": Text { text: inst.software-version; font-size: 10px; color: Theme.muted; }
                                                 Text { text: inst.status; font-size: 10px; color: inst.status-color; overflow: elide; }
                                             }
                                         }

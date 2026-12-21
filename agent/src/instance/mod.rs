@@ -218,11 +218,20 @@ pub struct StopReport {
     pub exit: Option<String>,
 }
 
+/// Size and modification time of a jar.
+type JarStamp = (u64, Option<std::time::SystemTime>);
+
 #[derive(Debug, Serialize)]
 pub struct InstanceSummary {
     pub name: String,
     /// "server" (Paper/Folia) or "velocity" (proxy).
     pub kind: Kind,
+    /// "paper", "folia" or "velocity", read from the core jar.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub software: Option<String>,
+    /// Minecraft version of the core jar; for Velocity the proxy version.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub software_version: Option<String>,
     pub status: Status,
     pub core_jar: String,
     /// Read from server.properties / velocity.toml (the operator manages it).
@@ -275,6 +284,8 @@ pub struct Manager {
     registry_lock: tokio::sync::Mutex<()>,
     /// Recent player counts (Server List Ping), keyed by instance.
     status_cache: Mutex<HashMap<String, (Instant, Option<u32>)>>,
+    /// Core jar platform and version by path, re-read when the file's size or mtime changes.
+    jar_cache: Mutex<HashMap<PathBuf, (JarStamp, Option<jarinfo::ServerJar>)>>,
 }
 
 /// How long a player count is reused; the GUI polls every few seconds.
@@ -313,6 +324,7 @@ impl Manager {
             boot_queue: tokio::sync::Mutex::new(()),
             registry_lock: tokio::sync::Mutex::new(()),
             status_cache: Mutex::new(HashMap::new()),
+            jar_cache: Mutex::new(HashMap::new()),
         };
         mgr.rescan();
         Ok(Arc::new(mgr))
@@ -554,8 +566,24 @@ impl Manager {
         n
     }
 
+    /// Platform and version of the instance's core jar (cached: lists are polled every few seconds).
+    fn software(&self, m: &InstanceMeta) -> Option<jarinfo::ServerJar> {
+        let path = self.jar_path(m).ok()?;
+        let md = std::fs::metadata(&path).ok()?;
+        let stamp = (md.len(), md.modified().ok());
+        if let Some((s, info)) = self.jar_cache.lock().unwrap().get(&path)
+            && *s == stamp
+        {
+            return info.clone();
+        }
+        let info = jarinfo::server_jar_info(&path);
+        self.jar_cache.lock().unwrap().insert(path, (stamp, info.clone()));
+        info
+    }
+
     pub async fn summary(&self, inst: &Arc<Instance>) -> InstanceSummary {
         let m = inst.meta();
+        let (software, software_version) = self.software(&m).map(|j| (j.loader, j.game_version)).unzip();
         let (status, last_exit) = {
             let rt = inst.rt.lock().unwrap();
             (rt.status, rt.last_exit.clone())
@@ -563,6 +591,8 @@ impl Manager {
         InstanceSummary {
             name: m.name.clone(),
             kind: m.kind,
+            software,
+            software_version,
             status,
             core_jar: m.core_label(),
             game_port: self.listen_addr(&m).map(|(_, p)| p),
@@ -687,7 +717,7 @@ impl Manager {
             (Kind::Server, Some(p)) => format!("server.properties starts with server-port={p}; everything else is Paper's default."),
             (Kind::Server, None) => "No port was given: the server uses Paper's default 25565. Edit server.properties before the first start if another server already uses it.".to_string(),
             (Kind::Velocity, Some(p)) => format!("velocity.toml written with bind 0.0.0.0:{p}; configure [servers] and forwarding yourself."),
-            (Kind::Velocity, None) => "Velocity writes its default velocity.toml (port 25577) on the first start.".to_string(),
+            (Kind::Velocity, None) => "Velocity writes its default velocity.toml (port 25565) on the first start.".to_string(),
         };
         if let Some(rel) = &java_install.release {
             note.push_str(&format!(" Java {java} ({rel}) was downloaded from Adoptium and verified."));
@@ -1109,6 +1139,8 @@ mod tests {
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].game_port, Some(25600));
         assert_eq!(list[0].core_jar, "local:server.jar");
+        assert_eq!(list[0].software.as_deref(), Some("paper"));
+        assert_eq!(list[0].software_version.as_deref(), Some("1.21.4"));
         assert!(other.jar_path(&m).unwrap().ends_with("lobby/server.jar"));
     }
 

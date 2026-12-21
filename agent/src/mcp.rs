@@ -438,7 +438,7 @@ impl AlignRpc {
         .await
     }
 
-    #[tool(description = "List all instances with kind (server = Paper/Folia, velocity = proxy), status (created|stopped|starting|running|stopping), core jar, the port read from the server's own config, memory, autostart, imported, online players (Server List Ping) and installed plugins.")]
+    #[tool(description = "List all instances with kind (server = Paper/Folia, velocity = proxy), software (paper|folia|velocity) and its version, status (created|stopped|starting|running|stopping), core jar, the port read from the server's own config, memory, autostart, imported, online players (Server List Ping) and installed plugins.")]
     async fn instance_list(&self, Extension(parts): Extension<Parts>) -> Result<String, String> {
         self.run(&parts, "instance_list", None, json!({}), async |_| js(&self.mgr.list().await))
             .await
