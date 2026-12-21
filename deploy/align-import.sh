@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Move an existing server folder into Align and register it.
+#
+#   sudo ./align-import.sh [--allow-copy] [--jar FILE] [--memory 4G] [--java 21] <folder> <name>
+#
+# The folder is MOVED (renamed) to <data>/instances/<name>/, which is instant even for
+# hundreds of GB, then handed to the container user (uid 10001). Across filesystems a rename
+# is impossible; then nothing happens unless --allow-copy is given, which copies (showing the
+# size and free space first), and only removes the original after a complete copy.
+# The server must be stopped. Nothing inside the folder is changed except ownership.
+set -euo pipefail
+
+SERVICE_UID=10001
+SCRIPT=$(readlink -f "$0")
+cd "$(dirname "$SCRIPT")"
+[ "$(id -u)" -eq 0 ] || exec sudo -- bash "$SCRIPT" "$@"
+
+fail() { printf '\033[31mERROR\033[0m %s\n' "$*" >&2; exit 1; }
+info() { printf '  %s\n' "$*"; }
+
+ALLOW_COPY=0; ADOPT=()
+while [ $# -gt 0 ]; do
+  case $1 in
+    --allow-copy) ALLOW_COPY=1 ;;
+    --jar|--memory|--java) [ $# -ge 2 ] || fail "$1 needs a value"; ADOPT+=("$1" "$2"); shift ;;
+    -h|--help) sed -n '2,11p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -*) fail "unknown option $1" ;;
+    *) break ;;
+  esac
+  shift
+done
+[ $# -eq 2 ] || fail "usage: sudo ./align-import.sh [--allow-copy] [--jar FILE] [--memory 4G] [--java 21] <folder> <name>"
+SRC=$(readlink -f -- "$1") || fail "$1 does not exist"
+NAME=$2
+
+printf '%s' "$NAME" | grep -qE '^[a-z0-9_-]{1,32}$' || fail "name: 1-32 chars of a-z, 0-9, '_' or '-'"
+[ -d "$SRC" ] && [ ! -L "$1" ] || fail "$1 is not a folder"
+DATA=$( [ -f .env ] && sed -n 's/^ALIGN_DATA_HOST=//p' .env | tail -n1 )
+DATA=${DATA:-/srv/align}
+[ -d "$DATA" ] || fail "$DATA does not exist; run setup.sh first"
+DEST_PARENT="$DATA/instances"
+install -d -o "$SERVICE_UID" -g "$SERVICE_UID" -m 755 "$DEST_PARENT"
+DEST="$DEST_PARENT/$NAME"
+[ ! -e "$DEST" ] || fail "$DEST already exists"
+[ ! -e "$DATA/meta/$NAME.json" ] || fail "an instance named '$NAME' is already registered"
+case "$SRC/" in "$DATA"/*) fail "$SRC is already inside $DATA" ;; esac
+case "$DATA/" in "$SRC"/*) fail "$DATA is inside $SRC" ;; esac
+[ "$SRC" != / ] || fail "refusing /"
+
+# The server must not be running: no process may have its working directory in the folder.
+for p in /proc/[0-9]*; do
+  cwd=$(readlink "$p/cwd" 2>/dev/null) || continue
+  case "$cwd/" in "$SRC"/*) fail "process $(basename "$p") ($(tr '\0' ' ' <"$p/cmdline" | cut -c1-80)) runs in $SRC; stop the server first" ;; esac
+done
+
+docker inspect -f '{{.State.Running}}' align 2>/dev/null | grep -q true || fail "the align container is not running"
+
+if [ "$(stat -c %d "$SRC")" = "$(stat -c %d "$DEST_PARENT")" ]; then
+  info "same filesystem: moving $SRC -> $DEST (rename, no copy)"
+  # rename(2) directly: fails with EXDEV instead of silently copying (bind mounts, subvolumes).
+  if ! perl -e 'rename($ARGV[0], $ARGV[1]) or die "$!\n"' "$SRC" "$DEST"; then
+    fail "rename failed (different mount or subvolume?). Nothing was changed."
+  fi
+else
+  [ "$ALLOW_COPY" = 1 ] || fail "$SRC is on another filesystem than $DATA: it can only be copied.
+  Nothing was changed. Either move ALIGN_DATA_HOST to that disk (setup.sh), or re-run with
+  --allow-copy to copy it (the original is removed only after a complete copy)."
+  need=$(du -sb "$SRC" | cut -f1)
+  free=$(df -B1 --output=avail "$DEST_PARENT" | tail -n1 | tr -d ' ')
+  info "copy needed: $(numfmt --to=iec "$need") to copy, $(numfmt --to=iec "$free") free on $DATA"
+  [ "$need" -lt "$free" ] || fail "not enough free space"
+  read -r -p "  Copy, then delete $SRC? (yes/no) [no]: " a </dev/tty || a=
+  [ "$a" = yes ] || fail "cancelled; nothing was changed"
+  cp -a -- "$SRC" "$DEST.partial"
+  mv -T -- "$DEST.partial" "$DEST"
+  rm -rf -- "$SRC"
+fi
+
+info "handing the folder to uid $SERVICE_UID"
+chown -R "$SERVICE_UID:$SERVICE_UID" "$DEST"
+
+if ! docker exec align align-agent adopt "$NAME" "${ADOPT[@]}"; then
+  echo
+  echo "Registering failed; the folder is at $DEST (owned by uid $SERVICE_UID)."
+  echo "Fix the problem and run:  docker exec align align-agent adopt $NAME [--jar FILE]"
+  echo "or move it back:          mv $DEST $SRC && chown -R <user>: $SRC"
+  exit 1
+fi

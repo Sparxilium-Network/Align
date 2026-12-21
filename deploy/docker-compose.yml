@@ -1,0 +1,32 @@
+# Align agent: one container per host. It runs every Minecraft server of this host as a child
+# process and talks to the Align GUI over SSH. It never assigns ports or rewrites server
+# settings: servers listen on whatever their own server.properties / velocity.toml say.
+#
+#   sudo ./setup.sh            first install / change settings
+#   sudo ./setup.sh upgrade    after git pull: keep settings, rebuild, restart
+#   sudo ./align-import.sh     move an existing server folder in (rename, no copy)
+
+name: align
+
+services:
+  align:
+    image: align-agent:latest
+    build:
+      context: ../agent
+    container_name: align
+    env_file: .env
+    # Servers bind host ports directly, as if started from a shell. No port mapping, no NAT;
+    # the host firewall applies as usual.
+    network_mode: host
+    volumes:
+      # Everything the agent manages: instances, jars, backups, Java runtimes, SSH host key.
+      - ${ALIGN_DATA_HOST:-/srv/align}:/data
+      # Admin keys, owned by root on the host. Read-only: neither the agent nor a plugin of a
+      # server it runs can add a key.
+      - ${ALIGN_CONFIG_HOST:-/etc/align}:/config:ro
+    # Start with the Docker daemon after a host reboot, and after crashes.
+    restart: always
+    # tini as PID 1 forwards SIGTERM, so every server is stopped and saved before exit.
+    init: true
+    # Must exceed ALIGN_STOP_TIMEOUT_SECS (default 90).
+    stop_grace_period: 3m
