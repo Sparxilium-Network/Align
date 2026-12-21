@@ -129,7 +129,7 @@ const SPECS: &[Spec] = &[
     s("enable-status", Bool, Restart, "Show the server as online in the server list."),
     s("log-ips", Bool, Restart, "Log player IP addresses."),
     s("broadcast-console-to-ops", Bool, Restart, "Send console command output to online operators."),
-    s("broadcast-rcon-to-ops", Bool, Restart, "Send RCON command output (used by console_command) to online operators."),
+    s("broadcast-rcon-to-ops", Bool, Restart, "Send RCON command output to online operators."),
     s("rate-limit", Int(0, I32), Restart, "Max packets per second per player before kick; 0 disables."),
     // performance
     s("view-distance", Int(3, 32), Restart, "Chunks sent to clients."),
