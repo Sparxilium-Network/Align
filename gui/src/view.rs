@@ -4,8 +4,9 @@ use serde_json::Value;
 use slint::{Color, ModelRc, SharedString, VecModel};
 
 use crate::{
-    Chart, CoreJarRow, Fact, FileRow, Hist, InstRow, LogLine, PluginRow, PropRow,
+    Chart, CoreJarRow, Fact, FileRow, InstRow, LogLine, PluginRow, PropRow,
     i18n::{tr, trf},
+    state::Hist,
 };
 
 pub fn status_color(status: &str) -> Color {

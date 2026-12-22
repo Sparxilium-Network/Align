@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`b9cef5c`
+> 最後修改：2026-12-22 ｜ 基於 commit：`0b8c010`
 
 [English](../PROJECT-DEV.md)
 
@@ -71,7 +71,10 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 
 | 檔案 | 職責 |
 |---|---|
-| `src/main.rs` | 視窗接線，以及和 agent 溝通的背景工作 |
+| `src/main.rs`、`src/callbacks.rs` | 啟動；各分頁按鈕與欄位的動作 |
+| `src/msg.rs`、`src/state.rs` | 視窗與背景工作之間的指令與事件；背景工作的狀態，每個分頁一份 |
+| `src/worker/` | 背景工作的主迴圈與輪詢（`mod.rs`）；各分頁或對話框的指令與結果處理，一個分頁一個檔案 |
+| `src/push.rs` | 把狀態複製到視窗 |
 | `src/ssh.rs` | SSH 用戶端：主機金鑰釘選、金鑰、三個 subsystem |
 | `src/view.rs`、`src/settings_ui.rs` | 把 agent 資料轉成畫面資料；設定頁 |
 | `src/config.rs`、`src/i18n.rs` | 設定檔；`locales/*.json` 的文字（兩種語言的 key 必須相同） |

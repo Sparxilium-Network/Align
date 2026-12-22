@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-22 | Base commit: `b9cef5c`
+> Last modified: 2026-12-22 | Base commit: `0b8c010`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -70,7 +70,10 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 
 | File | Role |
 |---|---|
-| `src/main.rs` | Window wiring and the worker that talks to the agents |
+| `src/main.rs`, `src/callbacks.rs` | Startup; what the buttons and fields of each tab do |
+| `src/msg.rs`, `src/state.rs` | Commands and events between window and worker; the worker's state, one part per tab |
+| `src/worker/` | The worker loop and polling (`mod.rs`); commands and their results, one file per tab or dialog |
+| `src/push.rs` | Copies the state into the window |
 | `src/ssh.rs` | SSH client: host key pinning, keys, the three subsystems |
 | `src/view.rs`, `src/settings_ui.rs` | Agent data to window rows; the settings page |
 | `src/config.rs`, `src/i18n.rs` | Settings file; texts from `locales/*.json` (same keys in both) |

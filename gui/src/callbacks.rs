@@ -1,0 +1,330 @@
+//! What the window's buttons and fields do: most turn into a [`Cmd`] for the worker.
+
+use std::{cell::RefCell, rc::Rc};
+
+use serde_json::Value;
+use slint::{ComponentHandle, Model, SharedString};
+use tokio::sync::mpsc;
+
+use crate::{
+    AppWindow, FileRow,
+    config::{self, Settings},
+    highlight,
+    i18n::{tr, trf},
+    model,
+    msg::{Cmd, CreateReq, split_key},
+    view,
+};
+
+type Cmds = mpsc::UnboundedSender<Cmd>;
+
+pub fn init(ui: &AppWindow, tx: &Cmds, prefs: &Rc<RefCell<Settings>>) {
+    list(ui, tx);
+    console(ui, tx, prefs);
+    plugins(ui, tx);
+    files(ui, tx);
+    file_tree(ui, prefs);
+    editor_colors(ui);
+    props(ui, tx);
+    create(ui, tx);
+    palette(ui, tx);
+}
+
+/// The instance list and the buttons of the selected instance.
+fn list(ui: &AppWindow, tx: &Cmds) {
+    let t = tx.clone();
+    ui.on_select(move |key| {
+        let _ = t.send(Cmd::Select(key.to_string()));
+    });
+    let t = tx.clone();
+    ui.on_toggle_source(move |id| {
+        let _ = t.send(Cmd::ToggleSource(id.to_string()));
+    });
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_action(move |a| {
+        let name = w.unwrap().get_selected().to_string();
+        let _ = t.send(Cmd::Action(name, a.to_string()));
+    });
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_reset_world(move |dims, new_seed, seed| {
+        let dims = dims.split(',').filter(|d| !d.is_empty()).map(String::from).collect();
+        let seed = new_seed.then(|| seed.trim().to_string());
+        let _ = t.send(Cmd::WorldReset(w.unwrap().get_selected().to_string(), dims, seed));
+    });
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_delete_instance(move || {
+        let _ = t.send(Cmd::Delete(w.unwrap().get_selected().to_string()));
+    });
+}
+
+/// Console tab.
+fn console(ui: &AppWindow, tx: &Cmds, prefs: &Rc<RefCell<Settings>>) {
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_send_command(move |c| {
+        let ui = w.unwrap();
+        let _ = t.send(Cmd::Console(ui.get_selected().to_string(), c.trim().to_string()));
+    });
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_clear_transcript(move || {
+        let name = w.unwrap().get_selected().to_string();
+        let _ = t.send(Cmd::ClearTranscript(name));
+    });
+    let (w, p) = (ui.as_weak(), prefs.clone());
+    ui.on_prefs_changed(move || {
+        let ui = w.unwrap();
+        let mut s = p.borrow_mut();
+        s.follow_log = ui.get_follow_log();
+        save_quietly(&s, &ui);
+    });
+}
+
+/// Plugins tab.
+fn plugins(ui: &AppWindow, tx: &Cmds) {
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_upload_plugin(move || {
+        let ui = w.unwrap();
+        let key = ui.get_selected().to_string();
+        // The capture run picks its jar without a dialog.
+        #[cfg(feature = "capture")]
+        if let Some(jar) = std::env::var_os("ALIGN_GUI_CAPTURE_PLUGIN") {
+            let _ = t.send(Cmd::PluginUpload(key, jar.into()));
+            return;
+        }
+        let picked = rfd::FileDialog::new()
+            .set_title(trf("plugins.upload_dialog", &[("name", &ui.get_selected_name())]))
+            .add_filter("Plugin (.jar)", &["jar"])
+            .pick_file();
+        if let Some(path) = picked {
+            let _ = t.send(Cmd::PluginUpload(key, path));
+        }
+    });
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_plugin_op(move |op, plugin| {
+        let name = w.unwrap().get_selected().to_string();
+        let _ = t.send(Cmd::PluginOp(name, op.to_string(), plugin.to_string()));
+    });
+}
+
+/// Config files tab: listing, opening and saving.
+fn files(ui: &AppWindow, tx: &Cmds) {
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_load_files(move || {
+        let ui = w.unwrap();
+        let _ = t.send(Cmd::FilesLoad(ui.get_selected().to_string(), ui.get_files_dir().trim().trim_matches('/').to_string()));
+    });
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_open_file(move |path| {
+        let _ = t.send(Cmd::FileOpen(w.unwrap().get_selected().to_string(), path.to_string()));
+    });
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_save_file(move || {
+        let ui = w.unwrap();
+        let _ = t.send(Cmd::FileSave(ui.get_selected().to_string(), ui.get_edit_path().to_string(), ui.get_edit_text().to_string()));
+    });
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_download(move |what| {
+        let ui = w.unwrap();
+        let key = ui.get_selected().to_string();
+        let name = ui.get_selected_name().to_string();
+        let (path, default) = if what == "file" {
+            let p = ui.get_edit_path().to_string();
+            let file = p.rsplit('/').next().unwrap_or("file").to_string();
+            (p, file)
+        } else {
+            let dir = ui.get_files_dir().trim().trim_matches('/').to_string();
+            let label = if dir.is_empty() { name.clone() } else { format!("{name}-{}", dir.replace('/', "-")) };
+            (dir, format!("{label}.zip"))
+        };
+        #[cfg(feature = "capture")]
+        let dest = std::env::var_os("ALIGN_GUI_CAPTURE_DOWNLOAD").map(|d| std::path::PathBuf::from(d).join(&default));
+        #[cfg(not(feature = "capture"))]
+        let dest = rfd::FileDialog::new().set_title(tr("download.dialog")).set_file_name(&default).save_file();
+        if let Some(dest) = dest {
+            let _ = t.send(Cmd::Download(key, vec![path], dest));
+        }
+    });
+}
+
+/// The folder tree of the config files tab: rows rebuilt here from the listing and the open
+/// folders (saved).
+fn file_tree(ui: &AppWindow, prefs: &Rc<RefCell<Settings>>) {
+    // The folder of the last listing: the folder box may be edited after it.
+    let (w, p, listed) = (ui.as_weak(), prefs.clone(), Rc::new(RefCell::new(String::new())));
+    ui.on_rebuild_files(move |fresh| {
+        let ui = w.unwrap();
+        if fresh {
+            *listed.borrow_mut() = ui.get_files_dir().trim().trim_matches('/').to_string();
+        }
+        let (key, dir) = (ui.get_files_for().to_string(), listed.borrow().clone());
+        let entries: Vec<FileRow> = ui.get_file_entries().iter().collect();
+        let mut s = p.borrow_mut();
+        // A new listing opens the folders of the file being edited.
+        let edit = ui.get_edit_path().to_string();
+        if fresh && entries.iter().any(|f| f.path == edit) {
+            let open = s.file_tree_open.entry(key.clone()).or_default();
+            let before = open.len();
+            for a in view::ancestors(&edit, &dir) {
+                if !open.contains(&a) {
+                    open.push(a);
+                }
+            }
+            if open.len() != before {
+                save_quietly(&s, &ui);
+            }
+        }
+        let open = s.file_tree_open.get(&key).cloned().unwrap_or_default();
+        ui.set_files(model(view::file_tree(&entries, &dir, &open)));
+    });
+    let (w, p) = (ui.as_weak(), prefs.clone());
+    ui.on_toggle_folder(move |path| {
+        let ui = w.unwrap();
+        let key = ui.get_files_for().to_string();
+        if key.is_empty() {
+            return;
+        }
+        {
+            let mut s = p.borrow_mut();
+            let open = s.file_tree_open.entry(key.clone()).or_default();
+            let path = path.to_string();
+            if let Some(i) = open.iter().position(|f| *f == path) {
+                // Closing a folder also forgets the folders inside it.
+                let inner = format!("{path}/");
+                open.remove(i);
+                open.retain(|f| !f.starts_with(&inner));
+            } else {
+                open.push(path);
+            }
+            if open.is_empty() {
+                s.file_tree_open.remove(&key);
+            }
+            save_quietly(&s, &ui);
+        }
+        ui.invoke_rebuild_files(false);
+    });
+}
+
+/// Syntax colors of the config file editor: made off the UI thread a moment after the text
+/// stops changing; a result for text that has changed since is dropped (see CodeEditor).
+fn editor_colors(ui: &AppWindow) {
+    let (w, timer) = (ui.as_weak(), Rc::new(slint::Timer::default()));
+    ui.on_edit_text_changed(move || {
+        let w = w.clone();
+        let delay = std::time::Duration::from_millis(if w.unwrap().get_edit_text().len() > 64 * 1024 { 400 } else { 150 });
+        timer.start(slint::TimerMode::SingleShot, delay, move || {
+            let ui = w.unwrap();
+            let text = ui.get_edit_text();
+            if ui.get_edit_colored_source() == text {
+                return;
+            }
+            let lang = highlight::lang_for(&ui.get_edit_path());
+            let dark = ui.get_dark_colors();
+            let Some(lang) = lang.filter(|_| !text.is_empty()) else {
+                ui.set_edit_colored_source(SharedString::new());
+                return;
+            };
+            let w = w.clone();
+            std::thread::spawn(move || {
+                let styled = highlight::markdown(&text, lang, dark).and_then(|md| slint::StyledText::from_markdown(&md).ok());
+                let _ = w.upgrade_in_event_loop(move |ui| {
+                    if ui.get_edit_text() != text {
+                        return;
+                    }
+                    match styled {
+                        Some(st) => {
+                            ui.set_edit_colored(st);
+                            ui.set_edit_colored_source(text);
+                        }
+                        None => ui.set_edit_colored_source(SharedString::new()),
+                    }
+                });
+            });
+        });
+    });
+}
+
+/// server.properties tab.
+fn props(ui: &AppWindow, tx: &Cmds) {
+    // Edited server.properties values, sent on Save; cleared when the form is (re)loaded.
+    let prop_edits: Rc<RefCell<serde_json::Map<String, Value>>> = Rc::default();
+    let (t, w, e) = (tx.clone(), ui.as_weak(), prop_edits.clone());
+    ui.on_load_props(move || {
+        e.borrow_mut().clear();
+        let ui = w.unwrap();
+        ui.set_props_dirty(false);
+        let _ = t.send(Cmd::PropsLoad(ui.get_selected().to_string()));
+    });
+    let (w, e) = (ui.as_weak(), prop_edits.clone());
+    ui.on_prop_edited(move |key, kind, value| {
+        e.borrow_mut().insert(key.to_string(), view::prop_value(kind, &value));
+        w.unwrap().set_props_dirty(true);
+    });
+    let (t, w, e) = (tx.clone(), ui.as_weak(), prop_edits.clone());
+    ui.on_save_props(move || {
+        let values = std::mem::take(&mut *e.borrow_mut());
+        let _ = t.send(Cmd::PropsSave(w.unwrap().get_selected().to_string(), values));
+    });
+}
+
+/// The create dialog.
+fn create(ui: &AppWindow, tx: &Cmds) {
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_open_create(move || {
+        let ui = w.unwrap();
+        ui.set_create_error("".into());
+        ui.set_create_core(-1);
+        ui.set_create_port("".into());
+        // The source of the selected instance, else the first connected one.
+        let ids = ui.get_create_source_ids();
+        let sel = ui.get_selected();
+        let here = split_key(&sel).0.to_string();
+        let i = ids.iter().position(|id| id.as_str() == here).unwrap_or(0);
+        ui.set_create_source(i as i32);
+        if let Some(id) = ids.row_data(i) {
+            let _ = t.send(Cmd::CreateFor(id.to_string()));
+        }
+    });
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_create_source_changed(move |id| {
+        let ui = w.unwrap();
+        ui.set_create_core(-1);
+        let _ = t.send(Cmd::CreateFor(id.to_string()));
+    });
+    let (t, w) = (tx.clone(), ui.as_weak());
+    ui.on_create_instance(move |source, name, core, memory, port, autostart, java| {
+        let port = match port.trim() {
+            "" => None,
+            p => match p.parse::<u16>() {
+                Ok(p) if p > 0 => Some(p),
+                _ => {
+                    w.unwrap().set_create_error(tr("create.bad_port").into());
+                    return;
+                }
+            },
+        };
+        let _ = t.send(Cmd::Create(CreateReq {
+            source: source.to_string(),
+            name: name.trim().to_string(),
+            core_jar: core.to_string(),
+            memory: memory.trim().to_string(),
+            port,
+            autostart,
+            java: java.to_string(),
+        }));
+    });
+}
+
+/// The window switched between the dark and light palette.
+fn palette(ui: &AppWindow, tx: &Cmds) {
+    let t = tx.clone();
+    ui.on_palette_changed(move |dark| {
+        let _ = t.send(Cmd::Dark(dark));
+    });
+    let _ = tx.send(Cmd::Dark(ui.get_dark_colors()));
+}
+
+/// Save after a preference changed; a failure shows in the status bar instead of a dialog.
+fn save_quietly(s: &Settings, ui: &AppWindow) {
+    if let Err(e) = config::save(s) {
+        ui.set_message(trf("settings.save_failed", &[("error", &format!("{e:#}"))]).into());
+    }
+}

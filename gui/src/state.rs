@@ -1,0 +1,284 @@
+//! What the worker knows: the sources, the selected instance and one part per tab or dialog.
+//! `Option` fields are pushed to the window once, so it keeps what the user typed until
+//! something new arrives.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+
+use serde_json::Value;
+
+use crate::{
+    CoreJarRow, FileRow, LogLine,
+    i18n::{tr, trf},
+    msg::split_key,
+    ssh::{Client, Handle},
+    view,
+};
+
+/// Chart points kept per instance (6 minutes at the worker's poll interval).
+const HISTORY: usize = 120;
+/// Command result lines kept per instance.
+const TRANSCRIPT_MAX: usize = 500;
+
+#[derive(Default)]
+pub struct Hist {
+    pub cpu: VecDeque<f64>,
+    pub rss: VecDeque<f64>,
+    pub players: VecDeque<f64>,
+}
+
+impl Hist {
+    pub fn push(&mut self, cpu: f64, rss: f64, players: f64) {
+        for (q, v) in [(&mut self.cpu, cpu), (&mut self.rss, rss), (&mut self.players, players)] {
+            if q.len() >= HISTORY {
+                q.pop_front();
+            }
+            q.push_back(v);
+        }
+    }
+}
+
+#[derive(Default, Clone)]
+pub enum Conn {
+    #[default]
+    Idle,
+    Connecting(String),
+    Connected {
+        host: String,
+        identity: String,
+    },
+    Failed(String),
+}
+
+impl Conn {
+    pub fn state(&self) -> i32 {
+        match self {
+            Conn::Idle => 0,
+            Conn::Connecting(_) => 1,
+            Conn::Connected { .. } => 2,
+            Conn::Failed(_) => 3,
+        }
+    }
+
+    pub fn text(&self) -> String {
+        match self {
+            Conn::Idle => tr("conn.not_connected").into(),
+            Conn::Connecting(h) => trf("conn.connecting", &[("host", h)]),
+            Conn::Connected { host, identity } => trf("conn.connected_as", &[("host", host), ("agent", identity)]),
+            Conn::Failed(t) => t.clone(),
+        }
+    }
+}
+
+/// One configured source and its connection.
+#[derive(Default)]
+pub struct Src {
+    pub id: String,
+    pub name: String,
+    pub address: String,
+    pub visible: bool,
+    pub client: Option<Client>,
+    pub handle: Option<Handle>,
+    pub conn: Conn,
+    /// Counts connection attempts; a late result of an older attempt is dropped.
+    pub attempt: u64,
+    pub list: Vec<Value>,
+    pub stats: Value,
+    pub hist: HashMap<String, Hist>,
+}
+
+#[derive(Default)]
+pub struct Core {
+    pub rows: Option<Vec<CoreJarRow>>,
+    /// Versions to offer for a download and a hint for each; pushed once.
+    pub versions: Option<(Vec<String>, Vec<String>)>,
+    pub busy: bool,
+    pub message: String,
+    pub error: bool,
+}
+
+#[derive(Default)]
+pub struct CreateState {
+    pub busy: bool,
+    pub error: String,
+    /// Created: close the dialog and select this key.
+    pub done: Option<String>,
+    /// The source chosen in the dialog and its core jars.
+    pub source: String,
+    pub cores: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct PropsState {
+    /// instance, properties_get reply; pushed once
+    pub loaded: Option<(String, Value)>,
+    pub saved: bool,
+    pub busy: bool,
+    /// a reload after a save is running: keep the save's note
+    pub reloading: bool,
+    pub note: String,
+    pub error: bool,
+}
+
+/// The Files tab: the list and the open file. `Option` fields are pushed once, so the
+/// window keeps what the user typed until something new arrives.
+#[derive(Default)]
+pub struct Files {
+    /// instance, folder, rows, note
+    pub list: Option<(String, String, Vec<FileRow>, String)>,
+    /// path, content
+    pub open: Option<(String, String)>,
+    /// The editor content was saved.
+    pub saved: bool,
+    pub busy: bool,
+    pub note: String,
+    pub note_error: bool,
+}
+
+/// The log of the selected instance and the commands sent to it.
+#[derive(Default)]
+pub struct Console {
+    pub logs: Vec<LogLine>,
+    /// Counts changes of the log or the commands.
+    pub serial: i32,
+    /// `serial` of the log last sent to the window.
+    pub shown: i32,
+    /// Console commands sent per instance, shown inside the log.
+    pub transcripts: HashMap<String, Vec<view::CmdBlock>>,
+    pub next_cmd: u64,
+    /// The window uses the dark palette (console colors are made readable on it).
+    pub dark: bool,
+}
+
+#[derive(Default)]
+pub struct Plugins {
+    /// `plugin_list` of the selected instance.
+    pub list: Value,
+    pub busy: bool,
+}
+
+/// Questions for the user about a source, shown once.
+#[derive(Default)]
+pub struct Prompts {
+    /// Host key to confirm: (source, shown now, trusted before if it changed).
+    pub trust: Option<(String, String, String)>,
+    /// Show this source in the settings (its connection failed).
+    pub open_settings: Option<String>,
+    /// Ask for the passphrase of this source's key (true: the last one was wrong).
+    pub passphrase: Option<(String, bool)>,
+}
+
+#[derive(Default)]
+pub struct State {
+    pub srcs: Vec<Src>,
+    /// Sources folded in the instance list.
+    pub collapsed: HashSet<String>,
+    /// Key of the selected instance.
+    pub selected: Option<String>,
+    /// Clear the selection in the window (the instance was deleted).
+    pub deselect: bool,
+    /// The source shown on the settings page; the core jars belong to it.
+    pub admin: String,
+    pub action_running: bool,
+    pub message: String,
+    pub console: Console,
+    pub plugins: Plugins,
+    pub files: Files,
+    pub props: PropsState,
+    pub core: Core,
+    pub create: CreateState,
+    pub prompts: Prompts,
+}
+
+impl State {
+    pub fn src(&self, id: &str) -> Option<&Src> {
+        self.srcs.iter().find(|s| s.id == id)
+    }
+
+    pub fn handle_of(&self, id: &str) -> Option<Handle> {
+        self.src(id)?.handle.clone()
+    }
+
+    /// The session and instance name an instance key points at.
+    pub fn target(&self, key: &str) -> Option<(Handle, String)> {
+        let (src, name) = split_key(key);
+        Some((self.handle_of(src)?, name.to_string()))
+    }
+
+    /// The listed instance a key points at.
+    pub fn instance(&self, key: &str) -> Option<&Value> {
+        let (src, name) = split_key(key);
+        self.src(src)?.list.iter().find(|i| i["name"] == name)
+    }
+
+    pub fn any_connected(&self) -> bool {
+        self.srcs.iter().any(|s| s.handle.is_some())
+    }
+
+    /// Results that belong to the instance shown now; a late reply for another one is dropped.
+    pub fn is_selected(&self, key: &str) -> bool {
+        self.selected.as_deref() == Some(key)
+    }
+
+    pub fn select(&mut self, name: String) {
+        self.selected = Some(name);
+        self.console.logs.clear();
+        self.console.serial += 1;
+        self.plugins.list = Value::Null;
+        // An empty owner makes the Config files tab list again when it is shown.
+        self.files = Files { list: Some(Default::default()), open: Some(Default::default()), ..Default::default() };
+        self.props = PropsState { loaded: Some((String::new(), Value::Null)), ..Default::default() };
+    }
+
+    pub fn clear_selection(&mut self) {
+        self.selected = None;
+        self.deselect = true;
+        self.console.logs.clear();
+        self.console.serial += 1;
+        self.action_running = false;
+        self.plugins.busy = false;
+        self.plugins.list = Value::Null;
+        self.props = PropsState { loaded: Some((String::new(), Value::Null)), ..Default::default() };
+        self.files = Files { list: Some(Default::default()), open: Some(Default::default()), ..Default::default() };
+    }
+
+    /// Take a source out of the list to change it next to the rest of the state; `None` when it
+    /// is not configured (any more).
+    pub fn take_src(&mut self, id: &str) -> Option<(usize, Src)> {
+        let i = self.srcs.iter().position(|s| s.id == id)?;
+        Some((i, self.srcs.remove(i)))
+    }
+
+    /// Put a source back at its place.
+    pub fn put_src(&mut self, (i, src): (usize, Src)) {
+        self.srcs.insert(i.min(self.srcs.len()), src);
+    }
+
+    /// End a source's session and forget what came from it.
+    pub fn drop_session(&mut self, src: &mut Src) {
+        src.handle = None;
+        if let Some(c) = src.client.take() {
+            tokio::spawn(c.close());
+        }
+        src.list.clear();
+        src.stats = Value::Null;
+        src.hist.clear();
+        let id = src.id.as_str();
+        if self.selected.as_deref().is_some_and(|k| split_key(k).0 == id) {
+            self.clear_selection();
+        }
+        if self.admin == id {
+            self.core = Core { rows: Some(Vec::new()), ..Default::default() };
+        }
+        if self.create.source == id {
+            self.create = CreateState::default();
+        }
+    }
+}
+
+/// Drop the oldest commands once their lines pass `TRANSCRIPT_MAX` (the newest is always kept).
+pub fn trim_transcript(blocks: &mut Vec<view::CmdBlock>) {
+    let mut total: usize = blocks.iter().map(|b| b.lines.len()).sum();
+    while total > TRANSCRIPT_MAX && blocks.len() > 1 {
+        total -= blocks.remove(0).lines.len();
+    }
+}

@@ -7,10 +7,12 @@ use slint::{ComponentHandle, Model, SharedString, Weak};
 use tokio::sync::mpsc::UnboundedSender;
 
 use crate::{
-    AppWindow, Cmd, ConnectReq, SettingsState, SourceInfo, T, Theme, WindowCtl,
+    AppWindow, SettingsState, T, Theme, WindowCtl,
     config::{self, Settings, Source, WindowSize},
     i18n::{self, tr, trf},
-    model, ssh,
+    model,
+    msg::{Cmd, ConnectReq, SourceInfo},
+    ssh,
 };
 
 /// Index of the project combo box -> PaperMC project.
