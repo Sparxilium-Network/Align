@@ -3,7 +3,7 @@
 日期：2026-12-22
 
 ## 自動測試
-- agent：Windows 62 項、Linux 66 項通過（Linux 是在龍戰鬥改寫入初始值之前執行，之後只重跑 Windows），clippy 無警告。
+- agent：Windows 62 項、Linux 66 項通過（皆為合併後的版本），clippy 無警告。
 
 ## 部署腳本（一次性容器，root，來源在 tmpfs）
 - 複製成功、有舊版留下的 `.partial`、cp 中途失敗、cp 漏檔但回報成功、收到 TERM、登記失敗：失敗時來源完整、沒有殘留，之後重跑成功。

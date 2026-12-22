@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-22 | Base commit: `a0e06ae`
+> Last modified: 2026-12-22 | Base commit: `71a033c`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -29,7 +29,7 @@ sudo ./setup.sh
 
 | Question | Default | Notes |
 |---|---|---|
-| Data folder | `/srv/align` | Every instance, jar, backup and Java runtime. Put it on the disk that holds your existing servers, so they can be moved in without copying. It must be new, empty, or an existing Align data folder: its owner and mode change, so system folders, home folders and folders with other content are refused. |
+| Data folder | `/srv/align` | Every instance, jar, backup and Java runtime. Put it on the disk that holds your existing servers, so they can be moved in without copying. It must be new, empty, or an existing Align data folder: its owner and mode change, so system folders, home folders and folders with other content are refused. Changing it later moves nothing: Align then starts empty, with a new SSH host key. |
 | GUI address | `0.0.0.0:3320` | SSH listen address. The container uses the host network, so prefer the LAN or VPN address of the host. |
 | Minecraft EULA | no | Needed only to create new servers. Imported servers keep their own `eula.txt`. |
 | Admin keys | – | Tick keys with the arrow keys and Space. Listed: keys already allowed, and the keys in this host's `authorized_keys` files (never ticked for you). You can also paste a public key: the content of the `.pub` file next to the private key the GUI uses. Ed25519, ECDSA P-384 or P-521. |
@@ -60,7 +60,7 @@ sudo ./align-import.sh /home/mc/lobby lobby
   for 1 MB or 300 GB; nothing is copied.
 - A rename only works inside one filesystem. When the folder is on another disk, partition,
   btrfs subvolume or ZFS dataset, the script stops and changes nothing. Either set the data
-  folder to that disk (`sudo ./setup.sh`), or run it again with `--allow-copy`: it shows the
+  folder to that disk (`sudo ./setup.sh`; only when Align has no servers yet), or run it again with `--allow-copy`: it shows the
   size and free space, asks, and copies. The original is deleted only after the copy was
   compared (names, sizes, times), written to disk and registered, and only if the original did
   not change meanwhile. If anything fails before that, the copy is removed and the original stays.

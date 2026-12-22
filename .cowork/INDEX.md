@@ -2,9 +2,9 @@
 
 | 檔案 | 摘要 | 關鍵字 |
 |------|------|--------|
-| `decisions/architecture.md` | Align 架構：Docker agent 當伺服器父行程、只走 SSH、不管理埠與設定，以及從 ABMPT 移除的項目 | architecture, docker, ssh, parent-process, abmpt |
-| `decisions/import-by-rename.md` | 匯入既有伺服器用主機端 rename，跨檔案系統預設拒絕，`--allow-copy` 才複製 | import, adopt, rename, exdev, mv |
-| `decisions/deployment-trust.md` | 管理員金鑰唯讀掛載、主機金鑰風險、sudo 步驟由使用者執行 | admin_keys, uid, sudo, host-key, security |
+| `decisions/architecture.md` | Align 架構：Docker agent 當伺服器父行程、只走 SSH、不管理埠與設定，從 ABMPT 移除的項目，以及非 UTF-8 設定檔的處理 | architecture, docker, ssh, parent-process, abmpt, encoding |
+| `decisions/import-by-rename.md` | 匯入既有伺服器用主機端 rename，跨檔案系統預設拒絕，`--allow-copy` 才複製；複製流程與執行中偵測 | import, adopt, rename, exdev, mv, copy, running |
+| `decisions/deployment-trust.md` | 管理員金鑰唯讀掛載、主機金鑰風險、sudo 步驟由使用者執行、資料資料夾檢查 | admin_keys, uid, sudo, host-key, security, data-folder |
 | `decisions/gui-skins.md` | GUI 兩種風格、自製元件的理由與注意事項 | gui, skin, theme, slint, widgets |
 | `decisions/app-icon.md` | 改用字母 A 圖示的理由、向量原稿與小尺寸處理 | icon, logo, svg, ico |
 | `decisions/world-reset.md` | 部分重置只刪區塊、保留種子與玩家資料，終界龍戰鬥重設 | world, reset, seed, legacy, dragon, nbt |
