@@ -6,7 +6,8 @@
 # The folder is MOVED (renamed) to <data>/instances/<name>/, which is instant even for
 # hundreds of GB, then handed to the container user (uid 10001). Across filesystems a rename
 # is impossible; then nothing happens unless --allow-copy is given, which copies (showing the
-# size and free space first), and only removes the original after a complete copy.
+# size and free space first), and only removes the original after the copy was checked, written
+# to disk and registered.
 # The server must be stopped. Nothing inside the folder is changed except ownership.
 set -euo pipefail
 
@@ -23,7 +24,7 @@ while [ $# -gt 0 ]; do
   case $1 in
     --allow-copy) ALLOW_COPY=1 ;;
     --jar|--memory|--java) [ $# -ge 2 ] || fail "$1 needs a value"; ADOPT+=("$1" "$2"); shift ;;
-    -h|--help) sed -n '2,11p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) fail "unknown option $1" ;;
     *) break ;;
   esac
@@ -35,8 +36,8 @@ NAME=$2
 
 printf '%s' "$NAME" | grep -qE '^[a-z0-9_-]{1,32}$' || fail "name: 1-32 chars of a-z, 0-9, '_' or '-'"
 [ -d "$SRC" ] && [ ! -L "$1" ] || fail "$1 is not a folder"
-DATA=$( [ -f .env ] && sed -n 's/^ALIGN_DATA_HOST=//p' .env | tail -n1 )
-DATA=${DATA:-/srv/align}
+DATA=$([ ! -f .env ] || sed -n "s/^ALIGN_DATA_HOST=//p" .env | tail -n1)
+DATA=$(readlink -m -- "${DATA:-/srv/align}")
 [ -d "$DATA" ] || fail "$DATA does not exist; run setup.sh first"
 DEST_PARENT="$DATA/instances"
 install -d -o "$SERVICE_UID" -g "$SERVICE_UID" -m 755 "$DEST_PARENT"
@@ -47,11 +48,28 @@ case "$SRC/" in "$DATA"/*) fail "$SRC is already inside $DATA" ;; esac
 case "$DATA/" in "$SRC"/*) fail "$DATA is inside $SRC" ;; esac
 [ "$SRC" != / ] || fail "refusing /"
 
-# The server must not be running: no process may have its working directory in the folder.
-for p in /proc/[0-9]*; do
-  cwd=$(readlink "$p/cwd" 2>/dev/null) || continue
-  case "$cwd/" in "$SRC"/*) fail "process $(basename "$p") ($(tr '\0' ' ' <"$p/cmdline" | cut -c1-80)) runs in $SRC; stop the server first" ;; esac
-done
+# in_use DIR: prints "PID (command)" of a process whose working directory or an open file is in DIR.
+# Compared by device and inode, not by path: a server in another container shows other paths,
+# and one started from elsewhere has another working directory. A running server always holds its
+# jar, log and session.lock open.
+in_use() {
+  local open hit pid
+  open=$(printf '%s\0' /proc/[0-9]*/cwd /proc/[0-9]*/fd/* | xargs -0 stat -L -c '%d:%i %n' 2>/dev/null || true)
+  hit=$(awk 'NR == FNR {n[$1] = $2; next} $1 in n {print n[$1]; exit}' <(printf '%s\n' "$open") <(find "$1" -printf '%D:%i\n'))
+  [ -n "$hit" ] || return 1
+  pid=${hit#/proc/}; pid=${pid%%/*}
+  printf '%s (%s)' "$pid" "$(tr '\0' ' ' 2>/dev/null <"/proc/$pid/cmdline" | cut -c1-80)"
+}
+
+# listing DIR: checksum over type, size, time, link target and path of everything in DIR
+listing() {
+  (cd "$1" && find . -type d -printf '0 d %P\0' -o -printf '%T@ %y %s %l %P\0') |
+    sed -z 's/\.[0-9]*//' | sort -z | sha256sum
+}
+
+if user=$(in_use "$SRC"); then
+  fail "process $user uses $SRC; stop the server first"
+fi
 
 # Links that leave the folder break inside the container (it only sees the data folder). A world
 # linked from another disk would look missing, and the server would generate a new one.
@@ -73,34 +91,60 @@ fi
 
 docker inspect -f '{{.State.Running}}' align 2>/dev/null | grep -q true || fail "the align container is not running"
 
+COPIED=0
 if [ "$(stat -c %d "$SRC")" = "$(stat -c %d "$DEST_PARENT")" ]; then
   info "same filesystem: moving $SRC -> $DEST (rename, no copy)"
   # rename(2) directly: fails with EXDEV instead of silently copying (bind mounts, subvolumes).
   if ! perl -e 'rename($ARGV[0], $ARGV[1]) or die "$!\n"' "$SRC" "$DEST"; then
     fail "rename failed (different mount or subvolume?). Nothing was changed."
   fi
+  info "handing the folder to uid $SERVICE_UID"
+  chown -hR "$SERVICE_UID:$SERVICE_UID" "$DEST" || fail "chown failed. The folder is now at $DEST and not registered.
+  Move it back with:  mv $DEST $SRC   (then check its owner)"
 else
   [ "$ALLOW_COPY" = 1 ] || fail "$SRC is on another filesystem than $DATA: it can only be copied.
   Nothing was changed. Either move ALIGN_DATA_HOST to that disk (setup.sh), or re-run with
   --allow-copy to copy it (the original is removed only after a complete copy)."
-  need=$(du -sb "$SRC" | cut -f1)
+  # Small files take whole blocks, sparse files fewer: count both ways, plus 5 %.
+  need=$( { du -sb "$SRC"; du -s -B1 "$SRC"; } | awk '$1 > m {m = $1} END {printf "%.0f", m * 1.05}')
   free=$(df -B1 --output=avail "$DEST_PARENT" | tail -n1 | tr -d ' ')
   info "copy needed: $(numfmt --to=iec "$need") to copy, $(numfmt --to=iec "$free") free on $DATA"
   [ "$need" -lt "$free" ] || fail "not enough free space"
   read -r -p "  Copy, then delete $SRC? (yes/no) [no]: " a </dev/tty || a=
   [ "$a" = yes ] || fail "cancelled; nothing was changed"
-  cp -a -- "$SRC" "$DEST.partial"
-  mv -T -- "$DEST.partial" "$DEST"
-  rm -rf -- "$SRC"
+  BEFORE=$(listing "$SRC")
+  # A new folder each time, removed when anything below fails: a rerun never meets old leftovers.
+  STAGE=$(mktemp -d "$DEST_PARENT/.import-$NAME.XXXXXX")
+  trap '[ -z "$STAGE" ] || rm -rf -- "$STAGE"' EXIT
+  trap 'exit 130' INT TERM HUP
+  cp -a -- "$SRC/." "$STAGE/" || fail "the copy failed and was removed; $SRC is unchanged"
+  [ "$(listing "$STAGE")" = "$BEFORE" ] && [ "$(listing "$SRC")" = "$BEFORE" ] ||
+    fail "$SRC changed while it was copied, or the copy is incomplete. The copy was removed; $SRC was not touched."
+  info "writing the copy to disk"
+  sync -f "$STAGE" || fail "sync failed; the copy was removed and $SRC was not touched"
+  info "handing the copy to uid $SERVICE_UID"
+  chown -hR "$SERVICE_UID:$SERVICE_UID" "$STAGE" || fail "chown failed; the copy was removed and $SRC was not touched"
+  mv -T -- "$STAGE" "$DEST"
+  STAGE=$DEST   # still removed if registering fails
+  COPIED=1
 fi
-
-info "handing the folder to uid $SERVICE_UID"
-chown -hR "$SERVICE_UID:$SERVICE_UID" "$DEST"
 
 if ! docker exec align align-agent adopt "$NAME" "${ADOPT[@]}"; then
   echo
+  [ "$COPIED" = 0 ] || fail "registering failed; the copy was removed and $SRC was not touched"
   echo "Registering failed; the folder is at $DEST (owned by uid $SERVICE_UID)."
   echo "Fix the problem and run:  docker exec align align-agent adopt $NAME [--jar FILE]"
   echo "or move it back:          mv $DEST $SRC && chown -R <user>: $SRC"
   exit 1
+fi
+
+if [ "$COPIED" = 1 ]; then
+  STAGE=
+  if user=$(in_use "$SRC"); then
+    fail "'$NAME' is imported, but $SRC was NOT deleted: process $user started using it. Check which copy is current."
+  fi
+  [ "$(listing "$SRC")" = "$BEFORE" ] ||
+    fail "'$NAME' is imported, but $SRC was NOT deleted: it changed after the copy. Check which copy is current."
+  info "deleting the original $SRC"
+  rm -rf -- "$SRC" || fail "'$NAME' is imported, but parts of $SRC could not be deleted; remove them by hand"
 fi

@@ -1,6 +1,6 @@
 # 部署 Align agent
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`b9cef5c`
+> 最後修改：2026-12-22 ｜ 基於 commit：`c342a63`
 
 [English](../DEPLOY.md)
 
@@ -48,7 +48,7 @@ sudo ./setup.sh
 
 ## 匯入既有伺服器
 
-先停止伺服器，然後執行：
+先停止伺服器。只要還有行程在使用這個資料夾，腳本就會拒絕匯入，在其他容器裡執行的也算。然後執行：
 
 ```sh
 sudo ./align-import.sh /home/mc/lobby lobby
@@ -57,7 +57,7 @@ sudo ./align-import.sh /home/mc/lobby lobby
 - **搬移方式**：資料夾會被**搬移**（rename）到 `<data>/instances/lobby/`。不管是 1 MB 還是 300 GB，rename 花的時間都一樣，不會複製任何東西。
 - **跨檔案系統時**：rename 只能在同一個檔案系統內進行。資料夾如果在另一顆硬碟、另一個分割區、btrfs subvolume 或 ZFS dataset 上，腳本會停下來，不做任何改動。這時有兩個選擇：
   - 用 `sudo ./setup.sh` 把資料資料夾改到那顆硬碟。
-  - 加上 `--allow-copy` 重新執行。腳本會先顯示大小和剩餘空間並詢問，確認後才複製；完整複製成功後，才刪除原本的資料夾。
+  - 加上 `--allow-copy` 重新執行。腳本會先顯示大小和剩餘空間並詢問，確認後才複製。要等副本比對過（檔名、大小、時間）、寫入硬碟並登記完成，而且原本的資料夾在這段期間沒有變動，才會刪除原本的資料夾。在那之前任何一步失敗，都會移除副本，保留原本的資料夾。
 - **選項**：
   - 伺服器 jar 會自動從資料夾中找出，條件是剛好只有一個 Paper、Folia 或 Velocity jar；也可以用 `--jar paper.jar` 指定。
   - `--memory 4G` 設定記憶體上限，預設 2G。

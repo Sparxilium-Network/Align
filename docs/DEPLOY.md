@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-22 | Base commit: `b9cef5c`
+> Last modified: 2026-12-22 | Base commit: `c342a63`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -49,7 +49,8 @@ start again by themselves; start the others from the GUI.
 
 ## Moving existing servers in
 
-Stop the server first, then:
+Stop the server first. The script refuses while any process still uses the folder, also one in
+another container. Then:
 
 ```sh
 sudo ./align-import.sh /home/mc/lobby lobby
@@ -60,7 +61,9 @@ sudo ./align-import.sh /home/mc/lobby lobby
 - A rename only works inside one filesystem. When the folder is on another disk, partition,
   btrfs subvolume or ZFS dataset, the script stops and changes nothing. Either set the data
   folder to that disk (`sudo ./setup.sh`), or run it again with `--allow-copy`: it shows the
-  size and free space, asks, copies, and deletes the original only after a complete copy.
+  size and free space, asks, and copies. The original is deleted only after the copy was
+  compared (names, sizes, times), written to disk and registered, and only if the original did
+  not change meanwhile. If anything fails before that, the copy is removed and the original stays.
 - The server's jar is found in the folder (exactly one Paper, Folia or Velocity jar), or name it
   with `--jar paper.jar`. `--memory 4G` sets the heap (default 2G); `--java 21` picks a Java
   version (default: the one the jar's Minecraft version needs, downloaded from Adoptium if
