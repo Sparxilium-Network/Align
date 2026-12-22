@@ -25,6 +25,9 @@ export global Icons {
     out property <string> check: "M 5 12.5 L 10 17.5 L 19 7";
     out property <string> down: "M 6 9 L 12 15 L 18 9";
     out property <string> right: "M 9 6 L 15 12 L 9 18";
+    out property <string> search: "M 17 10.5 A 6.5 6.5 0 1 1 4 10.5 A 6.5 6.5 0 1 1 17 10.5 Z M 15.5 15.5 L 20 20";
+    out property <string> undo: "M 9 5 L 4 10 L 9 15 M 4 10 L 14 10 A 5 5 0 0 1 14 20 L 9 20";
+    out property <string> fingerprint: "M 4 11 A 8 8 0 0 1 20 11 L 20 14 M 8 19 L 8 12 A 4 4 0 0 1 16 12 L 16 20 M 12 12 L 12 21 M 4 15 L 4 16";
 
     public pure function software(name: string) -> string {
         return name == "Folia" ? root.leaf : name == "Velocity" ? root.chevrons : name == "Paper" ? root.sheet : root.servers;

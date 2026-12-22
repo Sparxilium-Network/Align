@@ -7,13 +7,15 @@ use slint::{ComponentHandle, Model, SharedString};
 use tokio::sync::mpsc;
 
 use crate::{
-    AppWindow, FileRow,
+    AppWindow, FileRow, MarketState,
     config::{self, Settings},
     highlight,
     i18n::{tr, trf},
+    market::{self, http},
     model,
     msg::{Cmd, CreateReq, split_key},
     view,
+    worker::market::MarketCmd,
 };
 
 type Cmds = mpsc::UnboundedSender<Cmd>;
@@ -22,6 +24,7 @@ pub fn init(ui: &AppWindow, tx: &Cmds, prefs: &Rc<RefCell<Settings>>) {
     list(ui, tx);
     console(ui, tx, prefs);
     plugins(ui, tx);
+    market(ui, tx);
     files(ui, tx);
     file_tree(ui, prefs);
     editor_colors(ui);
@@ -102,6 +105,62 @@ fn plugins(ui: &AppWindow, tx: &Cmds) {
     ui.on_plugin_op(move |op, plugin| {
         let name = w.unwrap().get_selected().to_string();
         let _ = t.send(Cmd::PluginOp(name, op.to_string(), plugin.to_string()));
+    });
+}
+
+/// Finding, updating and exporting plugins.
+fn market(ui: &AppWindow, tx: &Cmds) {
+    let g = ui.global::<MarketState>();
+    g.set_sites(model(market::sites().iter().map(|s| s.name().into()).collect()));
+    /// A callback that sends the command made from the window and the callback's arguments.
+    macro_rules! send {
+        ($on:ident, |$ui:ident, $key:ident $(, $a:ident)*| $cmd:expr) => {{
+            let (t, w) = (tx.clone(), ui.as_weak());
+            g.$on(move |$($a),*| {
+                let $ui = w.unwrap();
+                let $key = $ui.get_selected().to_string();
+                let _ = t.send(Cmd::Market($cmd));
+            });
+        }};
+    }
+    send!(on_search, |ui, key, page| {
+        let g = ui.global::<MarketState>();
+        let site = market::sites()[(g.get_site().max(0) as usize).min(market::sites().len() - 1)].id();
+        MarketCmd::Search(key, site.into(), g.get_query().into(), page.max(0) as u32, g.get_tests())
+    });
+    send!(on_open, |_ui, _key, row| MarketCmd::Open(row.max(0) as usize));
+    send!(on_review, |ui, _key| {
+        let g = ui.global::<MarketState>();
+        MarketCmd::Review(g.get_version().max(0) as usize, g.get_optional())
+    });
+    send!(on_apply, |_ui, _key| MarketCmd::Apply);
+    send!(on_check_updates, |_ui, key| MarketCmd::CheckUpdates(key));
+    send!(on_review_updates, |_ui, key, sha512| MarketCmd::ReviewUpdates(key, sha512.into()));
+    send!(on_identify, |_ui, key| MarketCmd::Identify(key));
+    send!(on_set_enabled, |_ui, key, plugin, on| MarketCmd::SetEnabled(key, plugin.into(), on));
+    let w = ui.as_weak();
+    g.on_open_page(move |url| {
+        // The address comes from the site: only HTTPS pages go to the browser.
+        let opened = http::validate_url(&url).map_err(|e| e.to_string()).and_then(|u| open::that_detached(u.as_str()).map_err(|e| e.to_string()));
+        if let Err(e) = opened {
+            w.unwrap().set_message(e.into());
+        }
+    });
+    let (t, w) = (tx.clone(), ui.as_weak());
+    g.on_export(move |kind| {
+        let ui = w.unwrap();
+        let script = kind == "script";
+        let file = format!("{}-plugins.{}", ui.get_selected_name(), if script { "sh" } else { "zip" });
+        #[cfg(feature = "capture")]
+        let picked = std::env::var_os("ALIGN_GUI_CAPTURE_EXPORT").map(|d| std::path::PathBuf::from(d).join(&file));
+        #[cfg(not(feature = "capture"))]
+        let picked = rfd::FileDialog::new()
+            .set_title(trf("market.export_title", &[("name", &ui.get_selected_name())]))
+            .set_file_name(&file)
+            .save_file();
+        if let Some(dest) = picked {
+            let _ = t.send(Cmd::Market(MarketCmd::Export(ui.get_selected().into(), script, dest)));
+        }
     });
 }
 

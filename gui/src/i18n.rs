@@ -159,6 +159,7 @@ mod tests {
         include_str!("worker/core_jars.rs"),
         include_str!("worker/files.rs"),
         include_str!("worker/instances.rs"),
+        include_str!("worker/market.rs"),
         include_str!("worker/mod.rs"),
         include_str!("worker/plugins.rs"),
         include_str!("worker/props.rs"),
@@ -168,6 +169,7 @@ mod tests {
         include_str!("view.rs"),
         include_str!("../ui/app.slint"),
         include_str!("../ui/code_editor.slint"),
+        include_str!("../ui/market.slint"),
         include_str!("../ui/settings.slint"),
         include_str!("../ui/title_bar.slint"),
     ];

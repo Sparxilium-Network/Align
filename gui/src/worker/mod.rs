@@ -5,6 +5,7 @@ mod console;
 mod core_jars;
 mod files;
 mod instances;
+pub mod market;
 mod plugins;
 mod props;
 mod sources;
@@ -31,6 +32,7 @@ const LOG_LINES: usize = 300;
 pub async fn run(mut rx: mpsc::UnboundedReceiver<Cmd>, ui: Weak<AppWindow>) {
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<Event>();
     let mut st = State::default();
+    st.market.links = crate::market::links::Links::load();
     let mut tick = tokio::time::interval(POLL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -40,14 +42,14 @@ pub async fn run(mut rx: mpsc::UnboundedReceiver<Cmd>, ui: Weak<AppWindow>) {
             // waits too, so it is skipped for those.
             cmd = rx.recv() => {
                 let Some(cmd) = cmd else { return };
-                let quick = matches!(cmd, Cmd::FilesLoad(..) | Cmd::FileOpen(..) | Cmd::FileSave(..) | Cmd::PropsLoad(..) | Cmd::Download(..));
+                let quick = matches!(cmd, Cmd::FilesLoad(..) | Cmd::FileOpen(..) | Cmd::FileSave(..) | Cmd::PropsLoad(..) | Cmd::Download(..)) || market::quick(&cmd);
                 handle_cmd(&mut st, cmd, &ev_tx);
                 if !quick {
                     refresh(&mut st, false).await;
                 }
             }
             Some(ev) = ev_rx.recv() => {
-                let quick = matches!(ev, Event::Files(..) | Event::FileLoaded(..) | Event::FileSaved(..) | Event::Props(..) | Event::Downloaded(..));
+                let quick = matches!(ev, Event::Files(..) | Event::FileLoaded(..) | Event::FileSaved(..) | Event::Props(..) | Event::Downloaded(..)) || market::quick_event(&ev);
                 handle_event(&mut st, ev, &ev_tx);
                 if !quick {
                     refresh(&mut st, false).await;
@@ -82,6 +84,7 @@ fn handle_cmd(st: &mut State, cmd: Cmd, ev: &Events) {
         Cmd::ClearTranscript(key) => console::clear(st, key),
         Cmd::Dark(dark) => console::set_dark(st, dark),
         Cmd::PluginUpload(key, path) => plugins::upload(st, ev, key, path),
+        Cmd::Market(c) => market::command(st, ev, c),
         Cmd::PluginOp(key, op, plugin) => plugins::op(st, ev, key, op, plugin),
         Cmd::FilesLoad(key, dir) => files::load(st, ev, key, dir),
         Cmd::FileOpen(key, path) => files::open(st, ev, key, path),
@@ -109,6 +112,7 @@ fn handle_event(st: &mut State, ev: Event, tx: &Events) {
         Event::Deleted(key, r) => instances::deleted(st, key, r),
         Event::ConsoleDone(key, id, r) => console::done(st, key, id, r),
         Event::PluginDone(r) => plugins::done(st, r),
+        Event::Market(e) => market::event(st, tx, e),
         Event::Files(key, dir, r) => files::loaded(st, key, dir, r),
         Event::FileLoaded(key, path, r) => files::opened(st, key, path, r),
         Event::FileSaved(key, path, r) => files::saved(st, key, path, r),

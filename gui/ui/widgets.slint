@@ -22,9 +22,11 @@ export component Button inherits Rectangle {
     in property <bool> danger;
     // Only the icon, in the minimal skin; the text is then shown on hover.
     in property <bool> compact;
+    // Only the icon, in every skin (rows and toolbars with many buttons).
+    in property <bool> small;
     callback clicked();
 
-    property <bool> icon-only: root.compact && !Theme.soft && root.icon != "";
+    property <bool> icon-only: (root.small || (root.compact && !Theme.soft)) && root.icon != "";
     property <color> fill: root.primary ? (root.danger ? #c8372f : Theme.primary) : root.danger ? Theme.danger : Theme.button;
     property <color> text-color: root.primary ? (root.danger ? #ffffff : Theme.primary-text) : root.danger ? Theme.danger-text : Theme.foreground;
 
@@ -405,4 +407,28 @@ export component TabBar inherits Rectangle {
             if fs.has-focus: FocusRing { }
         }
     }
+}
+
+export component DialogFrame inherits Rectangle {
+    in property <length> box-width: 480px;
+    background: #00000080;
+    TouchArea { }
+    Rectangle {
+        width: root.box-width;
+        height: body.preferred-height;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.selected-border;
+        border-radius: Theme.radius + 2px;
+        body := VerticalLayout {
+            padding: 20px;
+            spacing: 12px;
+            @children
+        }
+    }
+}
+
+export component Warning inherits Text {
+    color: Theme.error;
+    wrap: word-wrap;
 }

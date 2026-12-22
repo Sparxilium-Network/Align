@@ -231,7 +231,7 @@ fn save_to(p: &Path, s: &Settings) -> Result<()> {
 }
 
 /// Write a temporary file next to `p`, then rename it over `p`: a crash never leaves half a file.
-fn write_atomic(p: &Path, text: &str) -> Result<()> {
+pub fn write_atomic(p: &Path, text: &str) -> Result<()> {
     let dir = p.parent().context("settings path has no directory")?;
     std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     let tmp = p.with_extension("json.tmp");

@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-23 | Base commit: `9e94011`
+> Last modified: 2026-12-23 | Base commit: `9800b48`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -41,6 +41,12 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
   optional port, nothing later. No port allocation, no managed `server.properties` keys,
   no RCON. `properties_set` validates values but owns no key. The port shown in the GUI is read
   from the server's own config, and the player count comes from a Server List Ping to it.
+- **Plugins come through the GUI.** The GUI, not the agent, talks to Modrinth and Hangar
+  (HTTPS only). It downloads a jar to a temporary folder, checks size, every published checksum
+  and the archive, and uploads it like a jar picked by hand. All files are fetched and uploaded
+  before the first one is deployed. Where a jar came from is kept on the GUI's computer in
+  `plugin-sources.json` next to the settings, by the file's SHA-512. Identifying a plugin sends
+  only that checksum to Modrinth.
 - **Import by rename.** `align-import.sh` runs on the host as root, checks the server is not
   running, and renames the folder into `/srv/align/instances/<name>` with `rename(2)` (so it
   fails with EXDEV instead of copying across filesystems). Then it runs
@@ -73,6 +79,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `src/main.rs`, `src/callbacks.rs` | Startup; what the buttons and fields of each tab do |
 | `src/msg.rs`, `src/state.rs` | Commands and events between window and worker; the worker's state, one part per tab |
 | `src/worker/` | The worker loop and polling (`mod.rs`); commands and their results, one file per tab or dialog |
+| `src/market/` | Modrinth and Hangar clients, install plans with dependencies, checked downloads, pictures, export. Blocking; taken over from Smart Plugin Assistant |
 | `src/push.rs` | Copies the state into the window |
 | `src/ssh.rs` | SSH client: host key pinning, keys, the three subsystems |
 | `src/view.rs`, `src/settings_ui.rs` | Agent data to window rows; the settings page |
@@ -83,6 +90,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `ui/theme.slint` | Colors, radii and sizes of both skins, dark and light |
 | `ui/widgets.slint`, `ui/icons.slint` | Buttons, fields, dropdowns, tabs; line icons |
 | `ui/app.slint`, `ui/settings.slint` | The main window; the settings page |
+| `ui/market.slint` | Finding plugins, the install review, the export dialog |
 | `ui/title_bar.slint`, `ui/scroll_bar.slint`, `ui/code_editor.slint` | Title bar; always-visible scroll bar; config editor |
 | `assets/` | Icon and font, see [gui/assets/README.md](../gui/assets/README.md) |
 

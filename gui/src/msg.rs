@@ -5,7 +5,10 @@ use std::path::PathBuf;
 use serde_json::Value;
 use tokio::sync::mpsc;
 
-use crate::ssh::{Client, ConnectError};
+use crate::{
+    ssh::{Client, ConnectError},
+    worker::market::{MarketCmd, MarketEvent},
+};
 
 /// Where the worker's background calls send their results.
 pub type Events = mpsc::UnboundedSender<Event>;
@@ -65,6 +68,8 @@ pub enum Cmd {
     Dark(bool),
     /// Upload a jar and deploy it to the instance (never restarts).
     PluginUpload(String, PathBuf),
+    /// Plugins from the sites, and turning plugins on and off.
+    Market(MarketCmd),
     /// instance, "remove" | "rollback", plugin
     PluginOp(String, String, String),
     /// instance, folder
@@ -99,6 +104,7 @@ pub enum Event {
     /// Instance, command id, result.
     ConsoleDone(String, u64, Result<String, String>),
     PluginDone(Result<String, String>),
+    Market(MarketEvent),
     /// instance, folder, file_list reply
     Files(String, String, Result<Value, String>),
     /// instance, path, content

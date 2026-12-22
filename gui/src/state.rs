@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::{
     CoreJarRow, FileRow, LogLine,
     i18n::{tr, trf},
+    market::{api::{Project, Release, TargetEnvironment}, images::Pixels, links::Links, plan::Plan},
     msg::split_key,
     ssh::{Client, Handle},
     view,
@@ -156,6 +157,48 @@ pub struct Plugins {
     pub busy: bool,
 }
 
+/// The dialog to find plugins, the plan under review and the updates found.
+#[derive(Default)]
+pub struct Market {
+    /// Where installed jars came from.
+    pub links: Links,
+    /// Counts requests; a late reply to an older one is dropped.
+    pub seq: u64,
+    pub busy: bool,
+    pub note: String,
+    pub error: bool,
+    /// Instance the results are for, and what it runs.
+    pub key: String,
+    pub target: Option<TargetEnvironment>,
+    pub rows: Vec<Project>,
+    pub page: u32,
+    pub more: bool,
+    /// Row of the open project and its versions.
+    pub open: Option<(usize, Vec<Release>)>,
+    pub images: HashMap<String, Pixels>,
+    /// Instance and what will be installed there, waiting for the user's yes.
+    pub plan: Option<(String, Plan)>,
+    /// Show the plan; pushed once.
+    pub show_plan: bool,
+    /// Newer versions for the selected instance, by the installed file's SHA-512.
+    pub updates: HashMap<String, Release>,
+    /// Something above changed since the last push.
+    pub dirty: bool,
+}
+
+impl Market {
+    /// Results depend on the instance; pictures and origins do not.
+    pub fn forget_instance(&mut self) {
+        *self = Self {
+            links: std::mem::take(&mut self.links),
+            images: std::mem::take(&mut self.images),
+            seq: self.seq + 1,
+            dirty: true,
+            ..Default::default()
+        };
+    }
+}
+
 /// Questions for the user about a source, shown once.
 #[derive(Default)]
 pub struct Prompts {
@@ -182,6 +225,7 @@ pub struct State {
     pub message: String,
     pub console: Console,
     pub plugins: Plugins,
+    pub market: Market,
     pub files: Files,
     pub props: PropsState,
     pub core: Core,
@@ -221,6 +265,7 @@ impl State {
 
     pub fn select(&mut self, name: String) {
         self.selected = Some(name);
+        self.market.forget_instance();
         self.console.logs.clear();
         self.console.serial += 1;
         self.plugins.list = Value::Null;
@@ -231,6 +276,7 @@ impl State {
 
     pub fn clear_selection(&mut self) {
         self.selected = None;
+        self.market.forget_instance();
         self.deselect = true;
         self.console.logs.clear();
         self.console.serial += 1;

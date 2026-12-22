@@ -165,9 +165,20 @@ pub fn plugin_rows(v: &Value) -> Vec<PluginRow> {
                 version: p["version"].as_str().unwrap_or(tr("plugins.no_version")).into(),
                 file: p["file"].as_str().unwrap_or("").into(),
                 backups: backups(name) as i32,
+                enabled: !p["disabled"].as_bool().unwrap_or(false),
+                origin: p["origin"].as_str().unwrap_or("").into(),
+                update: p["update"].as_str().unwrap_or("").into(),
+                sha512: p["sha512"].as_str().unwrap_or("").into(),
             }
         })
         .collect()
+}
+
+/// Local date of a time in epoch milliseconds.
+pub fn fmt_date(millis: i64) -> String {
+    chrono::DateTime::from_timestamp_millis(millis)
+        .map(|t| t.with_timezone(&chrono::Local).format("%Y-%m-%d").to_string())
+        .unwrap_or_default()
 }
 
 /// Status line after `plugin_deploy` (always without restart).

@@ -1,0 +1,16 @@
+# 插件功能驗證
+
+日期：2026-12-23
+
+環境：Windows 上的 GUI，連到本機 127.0.0.1 的 agent；實例是只有核心標示的假伺服器（Paper 1.21.4、Folia 1.21.4、Velocity 3.4.0），沒有真的開機。插件與網站都是真的。
+
+- 自動測試：agent 63 項、GUI 68 項通過，clippy 無警告。
+- Modrinth：搜尋、圖片、版本清單、安裝 EssentialsX Chat 並帶入依賴 EssentialsX。
+- 辨識舊版 Chunky、檢查更新、更新 1.4.28 → 1.4.40（舊 jar 進入備份）、停用。
+- Hangar 對 Folia：安裝 ViaBackwards 並帶入 ViaVersion，需先勾選確認。
+- Velocity：能列出 LuckPerms 的 Velocity 版本。過程中發現核心版本帶有 `(git-…)` 時認不出來，已修正。
+- 匯出：ZIP 內容與雜湊正確；腳本實際執行後下載的檔案雜湊相符，再次執行不覆蓋既有檔案。
+
+未測：安裝後真的開機載入、Linux 上的新版 agent、測試主機（agent 仍是舊版）、Velocity 的實際安裝、中途斷線。
+
+已知：柔和風格在視窗寬度約 1090 px 以下時，標題列按鈕會把內容撐出畫面，這是原本就有的問題。

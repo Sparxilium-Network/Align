@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`9e94011`
+> 最後修改：2026-12-23 ｜ 基於 commit：`9800b48`
 
 [English](../PROJECT-DEV.md)
 
@@ -43,6 +43,10 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
   - 不分配埠、不管理 `server.properties` 欄位、不用 RCON。
   - `properties_set` 只檢查值是否合法，不擁有任何欄位。
   - GUI 顯示的埠，是從伺服器自己的設定讀出來的；線上人數則用 Server List Ping 向該埠查詢。
+- **插件經由 GUI 安裝。**
+  - 連到 Modrinth 與 Hangar 的是 GUI，不是 agent，而且只走 HTTPS。
+  - GUI 把 jar 下載到暫存資料夾，檢查大小、網站公布的所有雜湊和壓縮檔內容，再像手動選的 jar 一樣上傳。全部檔案都下載並上傳完成後，才開始部署第一個。
+  - jar 的來源以檔案的 SHA-512 記錄在 GUI 這台電腦上，檔名是設定檔旁的 `plugin-sources.json`。辨識插件時只把雜湊送到 Modrinth。
 - **以 rename 匯入。**
   - `align-import.sh` 以 root 在主機上執行，先確認伺服器沒在跑，再用 `rename(2)` 把資料夾搬到 `/srv/align/instances/<name>`。跨檔案系統時會以 EXDEV 失敗，不會偷偷改成複製。
   - 接著在容器內執行 `align-agent adopt <name>`，寫入 `meta/<name>.json`。
@@ -74,6 +78,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `src/main.rs`、`src/callbacks.rs` | 啟動；各分頁按鈕與欄位的動作 |
 | `src/msg.rs`、`src/state.rs` | 視窗與背景工作之間的指令與事件；背景工作的狀態，每個分頁一份 |
 | `src/worker/` | 背景工作的主迴圈與輪詢（`mod.rs`）；各分頁或對話框的指令與結果處理，一個分頁一個檔案 |
+| `src/market/` | Modrinth 與 Hangar 用戶端、含依賴的安裝計畫、下載檢查、圖片、匯出。會阻塞執行緒；移植自 Smart Plugin Assistant |
 | `src/push.rs` | 把狀態複製到視窗 |
 | `src/ssh.rs` | SSH 用戶端：主機金鑰釘選、金鑰、三個 subsystem |
 | `src/view.rs`、`src/settings_ui.rs` | 把 agent 資料轉成畫面資料；設定頁 |
@@ -84,6 +89,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `ui/theme.slint` | 兩種風格的顏色、圓角與尺寸，各有深色與淺色 |
 | `ui/widgets.slint`、`ui/icons.slint` | 按鈕、輸入框、下拉選單、分頁；線條圖示 |
 | `ui/app.slint`、`ui/settings.slint` | 主視窗；設定頁 |
+| `ui/market.slint` | 尋找插件、檢視安裝內容、匯出對話框 |
 | `ui/title_bar.slint`、`ui/scroll_bar.slint`、`ui/code_editor.slint` | 標題列；固定顯示的捲軸；設定檔編輯器 |
 | `assets/` | 圖示與字型，見 [gui/assets/README.zh-TW.md](../../gui/assets/README.zh-TW.md) |
 

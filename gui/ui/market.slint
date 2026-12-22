@@ -1,0 +1,319 @@
+// Finding plugins on Modrinth and Hangar, the review of what an install does, and the export.
+import { ListView } from "std-widgets.slint";
+import { Button, LineEdit, CheckBox, ComboBox, Palette, DialogFrame, Warning } from "widgets.slint";
+import { Icon, Icons } from "icons.slint";
+import { Theme, T } from "theme.slint";
+import { SideScrollBar } from "scroll_bar.slint";
+
+export struct MarketRow {
+    title: string,
+    author: string,
+    description: string,
+    page: string,
+    // shown until the picture is there, or when there is none
+    letter: string,
+    picture: image,
+    has-picture: bool,
+}
+
+export struct PlanRow {
+    title: string,
+    // "new" or "1.0 → 1.1"
+    change: string,
+    note: string,
+    // the site does not confirm that it fits this server
+    warn: bool,
+}
+
+export global MarketState {
+    in property <[string]> sites;
+    in-out property <int> site;
+    in-out property <string> query;
+    // include beta and alpha versions
+    in-out property <bool> tests;
+    // "Paper 1.21.4"
+    in property <string> target;
+    in property <[MarketRow]> rows;
+    in property <int> page;
+    in property <bool> more;
+    in property <bool> busy;
+    in property <string> note;
+    in property <bool> error;
+    // the open project
+    in property <int> selected: -1;
+    in property <[string]> versions;
+    // warning for each version ("" = none)
+    in property <[string]> version-notes;
+    in-out property <int> version;
+    in-out property <bool> optional;
+
+    in property <[PlanRow]> plan;
+    in property <[string]> plan-notes;
+    in property <bool> plan-confirm;
+    in-out property <bool> plan-confirmed;
+    // the dialog to return to from the review
+    in-out property <string> back;
+    // updates found for the selected instance
+    in property <int> updates;
+
+    callback search(int);
+    callback open(int);
+    callback open-page(string);
+    callback review();
+    callback apply();
+    callback check-updates();
+    // SHA-512 of the installed file ("" = all)
+    callback review-updates(string);
+    callback identify();
+    callback set-enabled(string, bool);
+    // "zip" | "script"
+    callback export(string);
+}
+
+component Picture inherits Rectangle {
+    in property <MarketRow> project;
+    in property <length> size: 40px;
+    width: root.size;
+    height: root.size;
+    border-radius: Theme.small-radius;
+    background: root.project.has-picture ? transparent : Theme.selected;
+    clip: true;
+    if root.project.has-picture: Image {
+        width: 100%;
+        height: 100%;
+        source: root.project.picture;
+        image-fit: contain;
+    }
+    if !root.project.has-picture: Text {
+        text: root.project.letter;
+        font-size: root.size * 0.45;
+        font-weight: 700;
+        color: Theme.muted;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component MarketDialog inherits Rectangle {
+    callback close();
+    background: #00000080;
+    TouchArea { }
+    init => {
+        if (MarketState.rows.length == 0) {
+            MarketState.search(0);
+        }
+    }
+    Rectangle {
+        width: min(980px, parent.width - 40px);
+        height: min(680px, parent.height - 40px);
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.selected-border;
+        border-radius: Theme.radius + 2px;
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: T.get("market.title"); font-size: 16px; font-weight: 700; vertical-alignment: center; }
+                Text { text: MarketState.target; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; }
+                Button { text: T.get("market.close"); clicked => { root.close(); } }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    width: 130px;
+                    ComboBox {
+                        width: 100%;
+                        model: MarketState.sites;
+                        current-index <=> MarketState.site;
+                        selected => { MarketState.search(0); }
+                    }
+                }
+                LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> MarketState.query;
+                    placeholder-text: T.get("market.search_hint");
+                    accepted => { MarketState.search(0); }
+                }
+                CheckBox { text: T.get("market.tests"); checked <=> MarketState.tests; toggled => { MarketState.search(0); } }
+                Button { text: T.get("market.search"); icon: Icons.search; primary: true; clicked => { MarketState.search(0); } }
+            }
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 12px;
+                HorizontalLayout {
+                    horizontal-stretch: 3;
+                    sv := ListView {
+                        vertical-scrollbar-policy: always-off;
+                        for r[i] in MarketState.rows: Rectangle {
+                            height: 62px;
+                            Rectangle {
+                                x: 0;
+                                width: parent.width - 4px;
+                                height: parent.height - 4px;
+                                border-radius: Theme.radius;
+                                border-width: 1px;
+                                border-color: i == MarketState.selected ? Theme.selected-border : transparent;
+                                background: i == MarketState.selected ? Theme.selected : ta.has-hover ? Theme.hover : transparent;
+                            }
+                            ta := TouchArea {
+                                enabled: !MarketState.busy;
+                                mouse-cursor: pointer;
+                                clicked => { MarketState.open(i); }
+                            }
+                            HorizontalLayout {
+                                padding: 8px;
+                                spacing: 10px;
+                                VerticalLayout { alignment: center; Picture { project: r; } }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 2px;
+                                    horizontal-stretch: 1;
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Text { text: r.title; font-weight: 700; overflow: elide; }
+                                        Text { text: r.author; color: Theme.muted; font-size: 11px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                    }
+                                    Text { text: r.description; color: Theme.muted; font-size: 12px; overflow: elide; }
+                                }
+                            }
+                        }
+                    }
+                    SideScrollBar {
+                        content-height: sv.content-height;
+                        visible-height: sv.visible-height;
+                        value <=> sv.content-y;
+                    }
+                }
+                Rectangle { width: 1px; background: Theme.border; }
+                VerticalLayout {
+                    width: 320px;
+                    spacing: 10px;
+                    if MarketState.selected < 0: Text {
+                        text: T.get("market.pick");
+                        color: Theme.muted;
+                        wrap: word-wrap;
+                    }
+                    if MarketState.selected >= 0: VerticalLayout {
+                        spacing: 10px;
+                        property <MarketRow> shown: MarketState.rows[MarketState.selected];
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Picture { project: shown; size: 56px; }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                Text { text: shown.title; font-size: 15px; font-weight: 700; wrap: word-wrap; }
+                                Text { text: shown.author; color: Theme.muted; overflow: elide; }
+                            }
+                        }
+                        Text { text: shown.description; wrap: word-wrap; }
+                        HorizontalLayout {
+                            alignment: start;
+                            Button { text: T.get("market.website"); icon: Icons.globe; clicked => { MarketState.open-page(shown.page); } }
+                        }
+                        if MarketState.versions.length > 0: VerticalLayout {
+                            spacing: 10px;
+                            Text { text: T.get("plugins.col_version"); color: Theme.muted; }
+                            ComboBox { model: MarketState.versions; current-index <=> MarketState.version; }
+                            if MarketState.version-notes[MarketState.version] != "": Text {
+                                text: MarketState.version-notes[MarketState.version];
+                                color: Theme.warn;
+                                wrap: word-wrap;
+                                font-size: 12px;
+                            }
+                            CheckBox { text: T.get("market.optional"); checked <=> MarketState.optional; }
+                            Button {
+                                text: T.get("market.review");
+                                primary: true;
+                                enabled: !MarketState.busy;
+                                clicked => {
+                                    MarketState.back = "market";
+                                    MarketState.review();
+                                }
+                            }
+                        }
+                        if MarketState.versions.length == 0 && !MarketState.busy && !MarketState.error: Text {
+                            text: T.get("market.no_version");
+                            color: Theme.warn;
+                            wrap: word-wrap;
+                        }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: MarketState.note != "" ? MarketState.note : MarketState.busy ? T.get("market.loading") : "";
+                    color: MarketState.error ? Theme.error : Theme.muted;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                Button { text: T.get("market.previous"); enabled: !MarketState.busy && MarketState.page > 0; clicked => { MarketState.search(MarketState.page - 1); } }
+                Button { text: T.get("market.next"); enabled: !MarketState.busy && MarketState.more; clicked => { MarketState.search(MarketState.page + 1); } }
+            }
+        }
+    }
+}
+
+export component PlanDialog inherits DialogFrame {
+    in property <string> instance;
+    callback close();
+    callback go();
+    box-width: 560px;
+    Text { text: T.format("market.plan_title", ["name", root.instance]); font-size: 16px; font-weight: 700; wrap: word-wrap; }
+    HorizontalLayout {
+        height: min(300px, MarketState.plan.length * 44px);
+        pv := ListView {
+            vertical-scrollbar-policy: always-off;
+            for p in MarketState.plan: HorizontalLayout {
+                height: 44px;
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text { text: p.title; font-weight: 700; overflow: elide; }
+                    if p.note != "": Text { text: p.note; font-size: 11px; color: p.warn ? Theme.warn : Theme.muted; overflow: elide; }
+                }
+                Text { text: p.change; width: 220px; vertical-alignment: center; horizontal-alignment: right; overflow: elide; }
+            }
+        }
+        SideScrollBar {
+            content-height: pv.content-height;
+            visible-height: pv.visible-height;
+            value <=> pv.content-y;
+        }
+    }
+    for n in MarketState.plan-notes: Text { text: n; wrap: word-wrap; color: Theme.warn; font-size: 12px; }
+    Text { text: T.get("market.plan_note"); wrap: word-wrap; color: Theme.muted; font-size: 12px; }
+    if MarketState.plan-confirm: CheckBox { text: T.get("market.confirm_unverified"); checked <=> MarketState.plan-confirmed; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: T.get("common.cancel"); clicked => { root.close(); } }
+        Button {
+            text: T.get("market.install");
+            primary: true;
+            enabled: !MarketState.plan-confirm || MarketState.plan-confirmed;
+            clicked => { root.go(); }
+        }
+    }
+}
+
+export component ExportDialog inherits DialogFrame {
+    in property <string> instance;
+    callback close();
+    Text { text: T.format("market.export_title", ["name", root.instance]); font-size: 16px; font-weight: 700; wrap: word-wrap; }
+    Text { text: T.get("market.export_zip_note"); wrap: word-wrap; }
+    Text { text: T.get("market.export_script_note"); wrap: word-wrap; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: T.get("common.cancel"); clicked => { root.close(); } }
+        Button { text: T.get("market.export_script"); clicked => { root.close(); MarketState.export("script"); } }
+        Button { text: T.get("market.export_zip"); primary: true; clicked => { root.close(); MarketState.export("zip"); } }
+    }
+}

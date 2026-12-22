@@ -1,11 +1,12 @@
 //! Copies the worker's state into the window.
 
 use serde_json::Value;
-use slint::{ComponentHandle, SharedString, Weak};
+use slint::{ComponentHandle, Model, SharedString, Weak};
 
 use crate::{
-    AppWindow, InstRow, SettingsState, SourceRow, highlight, i18n,
+    AppWindow, InstRow, MarketRow, MarketState, PlanRow, SettingsState, SourceRow, highlight, i18n,
     i18n::{tr, trf},
+    market::{api::Confidence, plan::Plan},
     model,
     msg::{key_of, split_key},
     settings_ui,
@@ -23,7 +24,7 @@ fn strings(v: Vec<String>) -> slint::ModelRc<SharedString> {
 
 pub fn push_ui(st: &mut State, ui: &Weak<AppWindow>) {
     // In this order: `create` and `selection` set the selected instance the later parts belong to.
-    let parts = [list(st), detail(st), create(st), selection(st), props(st), core_jars(st), plugins(st), files(st), log(st), status(st), settings(st)];
+    let parts = [list(st), detail(st), create(st), selection(st), props(st), core_jars(st), plugins(st), market(st), files(st), log(st), status(st), settings(st)];
     let ui = ui.clone();
     let _ = slint::invoke_from_event_loop(move || {
         let Some(ui) = ui.upgrade() else { return };
@@ -145,11 +146,125 @@ fn core_jars(st: &mut State) -> Part {
 }
 
 fn plugins(st: &State) -> Part {
-    let (rows, busy) = (view::plugin_rows(&st.plugins.list), st.plugins.busy);
+    let (rows, busy) = (view::plugin_rows(&crate::worker::market::annotated(st)), st.plugins.busy);
     Box::new(move |ui| {
         ui.set_plugins(model(rows));
         ui.set_plugin_busy(busy);
     })
+}
+
+/// The dialog to find plugins and the plan; sent only when something changed, so the chosen
+/// version stays chosen.
+fn market(st: &mut State) -> Part {
+    let updates = view::plugin_rows(&crate::worker::market::annotated(st)).iter().filter(|p| !p.update.is_empty()).count() as i32;
+    let busy = st.market.busy;
+    if !std::mem::take(&mut st.market.dirty) {
+        return Box::new(move |ui| {
+            let g = ui.global::<MarketState>();
+            g.set_updates(updates);
+            g.set_busy(busy);
+        });
+    }
+    let target = st.selected.as_ref().and_then(|k| st.instance(k)).map(|i| {
+        let (name, version) = view::software(i);
+        format!("{name} {version}")
+    });
+    let show_plan = std::mem::take(&mut st.market.show_plan);
+    let m = &st.market;
+    let rows: Vec<_> = m.rows.iter().map(|p| (p.clone(), p.icon.as_ref().and_then(|u| m.images.get(u)).cloned())).collect();
+    let selected = m.open.as_ref().map_or(-1, |(i, _)| *i as i32);
+    let releases = m.open.as_ref().map(|(_, r)| r.as_slice()).unwrap_or_default();
+    let versions: Vec<String> = releases.iter().map(|r| format!("{} · {}", r.version, view::fmt_date(r.published_at))).collect();
+    let notes: Vec<String> = releases
+        .iter()
+        .map(|r| {
+            let mut n = Vec::new();
+            if r.download.is_none() {
+                n.push(tr("market.website_only"));
+            }
+            if r.confidence != Confidence::Verified {
+                n.push(tr("market.unverified"));
+            }
+            n.join(" ")
+        })
+        .collect();
+    let (note, error, page, more) = (m.note.clone(), m.error, m.page as i32, m.more);
+    let plan = m.plan.as_ref().filter(|_| show_plan).map(|(_, p)| (plan_rows(p), plan_notes(p), p.needs_confirmation()));
+    Box::new(move |ui| {
+        let g = ui.global::<MarketState>();
+        g.set_updates(updates);
+        g.set_busy(busy);
+        g.set_target(target.unwrap_or_default().into());
+        g.set_rows(model(
+            rows.into_iter()
+                .map(|(p, picture)| MarketRow {
+                    letter: p.title.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default().into(),
+                    title: p.title.into(),
+                    author: p.author.into(),
+                    // Some sites send line breaks; a row has room for one line.
+                    description: p.description.split_whitespace().collect::<Vec<_>>().join(" ").into(),
+                    page: p.page.into(),
+                    has_picture: picture.is_some(),
+                    picture: picture.map(slint::Image::from_rgba8).unwrap_or_default(),
+                })
+                .collect(),
+        ));
+        // Another picture arriving must not reset the version picked meanwhile.
+        let same = g.get_selected() == selected && g.get_versions().iter().map(String::from).eq(versions.iter().cloned());
+        if !same {
+            g.set_version_notes(strings(notes));
+            g.set_versions(strings(versions));
+            g.set_version(0);
+        }
+        g.set_selected(selected);
+        g.set_note(note.into());
+        g.set_error(error);
+        g.set_page(page);
+        g.set_more(more);
+        if let Some((rows, notes, confirm)) = plan {
+            g.set_plan(model(rows));
+            g.set_plan_notes(strings(notes));
+            g.set_plan_confirm(confirm);
+            g.set_plan_confirmed(false);
+            ui.set_dialog("plan".into());
+        }
+    })
+}
+
+fn plan_rows(p: &Plan) -> Vec<PlanRow> {
+    p.items
+        .iter()
+        .map(|i| {
+            let warn = i.release.confidence != Confidence::Verified;
+            let mut note = Vec::new();
+            if i.dependency {
+                note.push(tr("market.dependency"));
+            }
+            if warn {
+                note.push(tr("market.unverified"));
+            }
+            PlanRow {
+                title: i.title.as_str().into(),
+                change: match &i.replaces {
+                    Some((_, old)) => format!("{old} → {}", i.release.version),
+                    None => trf("market.new", &[("version", &i.release.version)]),
+                }
+                .into(),
+                note: note.join(" · ").into(),
+                warn,
+            }
+        })
+        .collect()
+}
+
+fn plan_notes(p: &Plan) -> Vec<String> {
+    let manual = p.manual.iter().map(|m| {
+        let key = if m.required { "market.manual_required" } else { "market.manual_optional" };
+        trf(key, &[("plugin", &m.name), ("url", &m.url)])
+    });
+    let kept = (!p.kept.is_empty()).then(|| trf("market.kept", &[("plugins", &p.kept.join(", "))]));
+    let failed = p.failed.iter().map(|(n, e)| trf("market.left_out", &[("file", n), ("error", e)]));
+    manual.chain(kept).chain(failed).collect()
 }
 
 fn files(st: &mut State) -> Part {

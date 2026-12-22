@@ -10,6 +10,7 @@ mod capture;
 mod config;
 mod highlight;
 mod i18n;
+mod market;
 mod msg;
 mod push;
 mod settings_ui;

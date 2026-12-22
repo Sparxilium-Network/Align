@@ -1,7 +1,7 @@
 // Noto Sans TC (SIL OFL 1.1), compiled into the executable; see assets/README.md.
 import "../assets/fonts/NotoSansTC-VariableFont_wght.ttf";
 import { ListView, ScrollView } from "std-widgets.slint";
-import { Button, LineEdit, CheckBox, ComboBox, TabBar, Palette } from "widgets.slint";
+import { Button, LineEdit, CheckBox, ComboBox, TabBar, Palette, DialogFrame, Warning } from "widgets.slint";
 import { Icon, Icons } from "icons.slint";
 import { Theme, AppearanceSync, WindowCtl, T, Tip } from "theme.slint";
 import { TitleBar } from "title_bar.slint";
@@ -10,6 +10,8 @@ import { CodeEditor } from "code_editor.slint";
 export { Theme, WindowCtl, T }
 export { SettingsState, CoreJarRow, SourceRow } from "settings.slint";
 import { SettingsPage, SettingsState } from "settings.slint";
+export { MarketState, MarketRow, PlanRow } from "market.slint";
+import { MarketState, MarketDialog, PlanDialog, ExportDialog } from "market.slint";
 
 export struct InstRow {
     // "<source id>/<name>"; a source header row has the source id
@@ -43,6 +45,11 @@ export struct PluginRow {
     file: string,
     // stored previous versions (rollback possible when > 0)
     backups: int,
+    enabled: bool,
+    // site it came from ("" = unknown), newer version there ("" = none or not checked)
+    origin: string,
+    update: string,
+    sha512: string,
 }
 
 export struct PropRow {
@@ -246,30 +253,6 @@ component ResizeEdge inherits TouchArea {
     }
 }
 
-component DialogFrame inherits Rectangle {
-    in property <length> box-width: 480px;
-    background: #00000080;
-    TouchArea { }
-    Rectangle {
-        width: root.box-width;
-        height: body.preferred-height;
-        background: Theme.panel;
-        border-width: 1px;
-        border-color: Theme.selected-border;
-        border-radius: Theme.radius + 2px;
-        body := VerticalLayout {
-            padding: 20px;
-            spacing: 12px;
-            @children
-        }
-    }
-}
-
-component Warning inherits Text {
-    color: Theme.error;
-    wrap: word-wrap;
-}
-
 export component AppWindow inherits Window {
     title: "Align";
     icon: @image-url("../assets/icons/align-256.png");
@@ -348,7 +331,7 @@ export component AppWindow inherits Window {
     in property <string> props-note;
     in property <bool> props-note-error;
 
-    // dialogs: "" | "create" | "world-reset" | "delete"
+    // dialogs: "" | "create" | "world-reset" | "delete" | "market" | "plan" | "export"
     in-out property <string> dialog;
     in-out property <string> typed-name;
     // connected sources a new instance can go to
@@ -609,6 +592,7 @@ export component AppWindow inherits Window {
                     spacing: 8px;
                     Text { text: root.selected-name; font-size: 20px; font-weight: 700; vertical-alignment: center; }
                     if root.d-software != "": VerticalLayout {
+                        horizontal-stretch: 0;
                         alignment: center;
                         Rectangle {
                             height: 22px;
@@ -748,23 +732,28 @@ export component AppWindow inherits Window {
                             spacing: 6px;
                             padding-top: 4px;
                             HorizontalLayout {
-                                spacing: 8px;
-                                Text {
-                                    text: T.get("plugins.no_restart_note");
-                                    color: Palette.foreground.transparentize(35%);
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
-                                    wrap: word-wrap;
+                                spacing: 6px;
+                                Button { text: T.get("market.find"); icon: Icons.search; primary: true; enabled: !root.plugin-busy; clicked => { root.open-dialog("market"); } }
+                                Button { text: T.get("market.check"); icon: Icons.restart; enabled: !root.plugin-busy && !MarketState.busy; clicked => { MarketState.check-updates(); } }
+                                if MarketState.updates > 0: Button {
+                                    text: T.format("market.update_all", ["count", MarketState.updates]);
+                                    primary: true;
+                                    enabled: !root.plugin-busy && !MarketState.busy;
+                                    clicked => {
+                                        MarketState.back = "";
+                                        MarketState.review-updates("");
+                                    }
                                 }
-                                Button { text: T.get("plugins.upload"); icon: Icons.upload; enabled: !root.plugin-busy; clicked => { root.upload-plugin(); } }
+                                Rectangle { }
+                                Button { text: T.get("market.identify"); icon: Icons.fingerprint; small: true; enabled: !root.plugin-busy && !MarketState.busy; clicked => { MarketState.identify(); } }
+                                Button { text: T.get("market.export"); icon: Icons.download; small: true; enabled: !root.plugin-busy; clicked => { root.open-dialog("export"); } }
+                                Button { text: T.get("plugins.upload"); icon: Icons.upload; small: true; enabled: !root.plugin-busy; clicked => { root.upload-plugin(); } }
                             }
-                            HorizontalLayout {
-                                padding-left: 4px;
-                                padding-right: 4px;
-                                spacing: 8px;
-                                Text { text: T.get("plugins.col_plugin"); width: 190px; font-weight: 700; }
-                                Text { text: T.get("plugins.col_version"); width: 130px; font-weight: 700; }
-                                Text { text: T.get("common.file"); horizontal-stretch: 1; font-weight: 700; }
+                            Text {
+                                text: T.get("plugins.no_restart_note");
+                                color: Palette.foreground.transparentize(35%);
+                                font-size: 12px;
+                                wrap: word-wrap;
                             }
                             HorizontalLayout {
                                 horizontal-stretch: 1;
@@ -774,12 +763,37 @@ export component AppWindow inherits Window {
                                     vertical-stretch: 1;
                                     for p in root.plugins: HorizontalLayout {
                                         padding: 4px;
-                                        spacing: 8px;
-                                        Text { text: p.name; width: 190px; vertical-alignment: center; overflow: elide; }
-                                        Text { text: p.version; width: 130px; vertical-alignment: center; overflow: elide; }
-                                        Text { text: p.file; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; color: Palette.foreground.transparentize(35%); }
+                                        spacing: 6px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            CheckBox { checked: p.enabled; enabled: !root.plugin-busy; toggled => { MarketState.set-enabled(p.name, self.checked); } }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 1;
+                                            min-width: 80px;
+                                            opacity: p.enabled ? 1 : 0.55;
+                                            Text { text: p.enabled ? p.name : T.format("plugins.disabled", ["plugin", p.name]); font-weight: 700; overflow: elide; }
+                                            Text { text: p.file; font-size: 11px; overflow: elide; color: Palette.foreground.transparentize(35%); }
+                                        }
+                                        if p.update != "": Button {
+                                            text: T.get("market.update");
+                                            enabled: !root.plugin-busy && !MarketState.busy;
+                                            clicked => {
+                                                MarketState.back = "";
+                                                MarketState.review-updates(p.sha512);
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            width: 120px;
+                                            Text { text: p.version; overflow: elide; }
+                                            Text { text: p.update != "" ? "→ " + p.update : p.origin; font-size: 11px; overflow: elide; color: p.update != "" ? Theme.ok : Palette.foreground.transparentize(35%); }
+                                        }
                                         Button {
                                             text: T.get("plugins.config");
+                                            icon: Icons.folder;
+                                            small: true;
                                             clicked => {
                                                 root.files-dir = "plugins/" + p.name;
                                                 root.detail-tab = 3;
@@ -788,6 +802,8 @@ export component AppWindow inherits Window {
                                         }
                                         Button {
                                             text: T.get("plugins.rollback");
+                                            icon: Icons.undo;
+                                            small: true;
                                             enabled: !root.plugin-busy && p.backups > 0;
                                             clicked => {
                                                 root.confirm-target = p.name;
@@ -796,6 +812,8 @@ export component AppWindow inherits Window {
                                         }
                                         Button {
                                             text: T.get("plugins.remove");
+                                            icon: Icons.trash;
+                                            small: true;
                                             danger: true;
                                             enabled: !root.plugin-busy;
                                             clicked => {
@@ -1186,6 +1204,18 @@ export component AppWindow inherits Window {
             }
         }
     }
+
+    // ---------------------------------------------------------- plugin sites
+    if root.dialog == "market": MarketDialog { close => { root.dialog = ""; } }
+    if root.dialog == "plan": PlanDialog {
+        instance: root.selected-name;
+        close => { root.dialog = MarketState.back; }
+        go => {
+            root.dialog = "";
+            MarketState.apply();
+        }
+    }
+    if root.dialog == "export": ExportDialog { instance: root.selected-name; close => { root.dialog = ""; } }
 
     // ---------------------------------------------------------- reset world
     if root.dialog == "world-reset": DialogFrame {

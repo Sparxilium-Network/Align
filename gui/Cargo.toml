@@ -19,16 +19,27 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 anyhow = "1"
+thiserror = "2"
 # Native "open file" dialog for the private key.
 rfd = "0.18"
 # Follow the system language when none is chosen.
 sys-locale = "0.3"
-# Only for the `capture` feature (screenshots of the windows for review).
-image = { version = "0.25", default-features = false, features = ["png"], optional = true }
+# Plugin sites (Modrinth, Hangar): requests, checksums, jar checks and project images.
+ureq = "3"
+url = "2"
+chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+sha2 = "0.11"
+sha1 = "0.11"
+hex = "0.4"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
+# Opens a plugin's page in the browser.
+open = "5"
 
 [features]
 # ALIGN_GUI_CAPTURE=<dir>: save PNGs of the main window and each settings page, then quit.
-capture = ["dep:image"]
+capture = []
 
 [build-dependencies]
 slint-build = "1.19"
