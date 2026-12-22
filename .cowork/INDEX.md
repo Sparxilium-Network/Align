@@ -6,5 +6,6 @@
 | `decisions/import-by-rename.md` | 匯入既有伺服器用主機端 rename，跨檔案系統預設拒絕，`--allow-copy` 才複製 | import, adopt, rename, exdev, mv |
 | `decisions/deployment-trust.md` | 管理員金鑰唯讀掛載、主機金鑰風險、sudo 步驟由使用者執行 | admin_keys, uid, sudo, host-key, security |
 | `decisions/gui-skins.md` | GUI 兩種風格、自製元件的理由與注意事項 | gui, skin, theme, slint, widgets |
+| `decisions/app-icon.md` | 改用字母 A 圖示的理由、向量原稿與小尺寸處理 | icon, logo, svg, ico |
 | `verification/gui-skins.md` | GUI 風格的截圖與互動測試結果、未測項目 | gui, skin, capture, verification |
 | `verification/prototype-e2e.md` | 測試主機上的原型實測結果、過程中修正與待測項目 | e2e, verification, import, gui |
