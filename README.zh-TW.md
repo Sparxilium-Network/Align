@@ -10,12 +10,13 @@
 
 </div>
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`ee80bbf`
+> 最後修改：2026-12-22 ｜ 基於 commit：`b9cef5c`
 
 Align 管理你自己主機上的 Paper、Folia 和 Velocity 伺服器。每台主機在 Docker 中跑一個小型 agent，由它啟動伺服器；Align 桌面程式透過 SSH 連到每個 agent。
 
 - 開機、關機、重啟，即時查看主控台和日誌
-- 編輯設定檔、`server.properties`、插件和世界，自動備份
+- 編輯設定檔和 `server.properties`、管理插件，自動備份
+- 重置整個世界或個別維度（永久刪除，不會備份）
 - 需要時自動從 PaperMC 下載 Paper、Folia、Velocity，從 Adoptium 下載 Java
 - 不必複製就能把既有的伺服器資料夾搬進來
 - 不替你管理埠或設定：每台伺服器保留自己的設定
@@ -27,7 +28,7 @@ Align 管理你自己主機上的 Paper、Folia 和 Velocity 伺服器。每台�
 在每台主機上（Linux 加 Docker）：
 
 ```sh
-git clone <本儲存庫> align
+git clone https://github.com/Sparxilium-Network/Align.git align
 cd align/deploy
 sudo ./setup.sh
 sudo ./align-import.sh /既有/伺服器/路徑 lobby   # 選用，每台伺服器執行一次

@@ -22,5 +22,5 @@
 - 檔案工具、備份、插件部署與回復、世界重置、PaperMC 與 Adoptium 下載（含 SHA-256 與 GPG 檢查）、稽核紀錄。
 - 主控台阻擋 `stop`/`restart`（Velocity：`shutdown`/`end`），讓 agent 掌握伺服器狀態。
 
-## 待定
-- User-Agent 暫定 `Align/<ver> (https://github.com/Sparxilium-Network/Align)`，repo 網址需使用者確認。
+## 已確認
+- User-Agent 為 `Align/<ver> (https://github.com/Sparxilium-Network/Align)`，使用者已確認 repo 網址。

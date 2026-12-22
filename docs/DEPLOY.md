@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-22 | Base commit: `bed9c37`
+> Last modified: 2026-12-22 | Base commit: `b9cef5c`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -8,6 +8,8 @@ One agent runs on each host that runs Minecraft servers. It is a Docker containe
 every server of that host as its own child process, and the Align GUI connects to it over SSH.
 The agent never assigns ports and never rewrites server settings: a server listens where its
 own `server.properties` or `velocity.toml` says, exactly as when you started it from a shell.
+Only when you create a new server does it write a few starting values: `eula.txt`, the MOTD and,
+if you enter one, the port.
 
 ## Requirements
 
@@ -18,7 +20,7 @@ own `server.properties` or `velocity.toml` says, exactly as when you started it 
 ## Install
 
 ```sh
-git clone <this repository> align
+git clone https://github.com/Sparxilium-Network/Align.git align
 cd align/deploy
 sudo ./setup.sh
 ```
@@ -110,6 +112,7 @@ stop the container, move the folder out, `chown` it to your user, and start it w
 | `<data>/meta/<name>.json` | Per-instance settings (jar, memory, Java, autostart) |
 | `<data>/jars/` | Core jars downloaded from PaperMC or uploaded |
 | `<data>/java/` | Java runtimes downloaded from Adoptium |
-| `<data>/backups/` | Backups made before file edits, plugin changes and world resets |
+| `<data>/backups/` | Backups made before file edits, plugin changes and deletions in plugin folders. **Resetting a world makes no backup**, and deleting an instance also deletes its backups. |
+| `<data>/uploads/`, `<data>/downloads/` | Files in transit between the GUI and the agent |
 | `<data>/ssh/host_ed25519` | The agent's SSH host key |
 | `<data>/audit/audit.jsonl` | What each admin changed |

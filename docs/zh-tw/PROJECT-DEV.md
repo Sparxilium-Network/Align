@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`46d4d92`
+> 最後修改：2026-12-22 ｜ 基於 commit：`b9cef5c`
 
 [English](../PROJECT-DEV.md)
 
@@ -39,6 +39,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
   - `ALIGN_ADMIN_KEYS` 指向主機上由 root 擁有、以唯讀方式掛進容器的資料夾。agent 和所有插件都以 uid 10001 執行，無法新增金鑰。
   - agent 自己的 SSH 主機金鑰在 `/data/ssh`。插件讀到它的話，能在同一網路路徑上冒充 agent 欺騙 GUI，但無法登入 agent。
 - **不插手伺服器設定。**
+  - 只在新建實例時寫入 `eula.txt`、MOTD 和選填的埠，之後不再更動。
   - 不分配埠、不管理 `server.properties` 欄位、不用 RCON。
   - `properties_set` 只檢查值是否合法，不擁有任何欄位。
   - GUI 顯示的埠，是從伺服器自己的設定讀出來的；線上人數則用 Server List Ping 向該埠查詢。
@@ -61,7 +62,10 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `slp.rs` | Server List Ping（線上人數） |
 | `fill.rs`、`java.rs` | 從 PaperMC 下載核心；從 Adoptium 下載 Java（檢查 SHA-256 與 GPG） |
 | `store.rs`、`upload.rs` | 核心 jar 存放區、上傳與下載暫存 |
-| `audit.rs`、`redact.rs` | 稽核紀錄；輸出遮蔽 |
+| `audit.rs`、`redact.rs` | 稽核紀錄；輸出過濾的預留機制 |
+| `fsguard.rs` | 確保檔案路徑不超出實例資料夾 |
+| `jarinfo.rs`、`props.rs`、`logs.rs`、`util.rs` | 讀取 jar 資訊；編輯 `server.properties`；解析日誌；共用函式 |
+| `mask.rs` | 遮蔽設定檔中的機密值，沿用自 ABMPT；Align 中已停用（呼叫者都是管理員） |
 
 ## GUI 模組（`gui`）
 
@@ -71,11 +75,14 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `src/ssh.rs` | SSH 用戶端：主機金鑰釘選、金鑰、三個 subsystem |
 | `src/view.rs`、`src/settings_ui.rs` | 把 agent 資料轉成畫面資料；設定頁 |
 | `src/config.rs`、`src/i18n.rs` | 設定檔；`locales/*.json` 的文字（兩種語言的 key 必須相同） |
+| `src/window.rs` | 無邊框視窗的移動、縮放與關閉 |
 | `src/highlight.rs`、`src/ansi.rs` | 設定檔編輯器與主控台的上色 |
 | `src/capture.rs` | 擷取執行中視窗的截圖（只在 `capture` feature 編入） |
 | `ui/theme.slint` | 兩種風格的顏色、圓角與尺寸，各有深色與淺色 |
 | `ui/widgets.slint`、`ui/icons.slint` | 按鈕、輸入框、下拉選單、分頁；線條圖示 |
 | `ui/app.slint`、`ui/settings.slint` | 主視窗；設定頁 |
+| `ui/title_bar.slint`、`ui/scroll_bar.slint`、`ui/code_editor.slint` | 標題列；固定顯示的捲軸；設定檔編輯器 |
+| `assets/` | 圖示與字型，見 [gui/assets/README.zh-TW.md](../../gui/assets/README.zh-TW.md) |
 
 **風格。** `Theme.skin` 是 0（極簡線條）或 1（圓潤柔和），各有深色與淺色。
 

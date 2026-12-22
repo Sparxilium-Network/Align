@@ -10,13 +10,14 @@ English | [繁體中文](README.zh-TW.md)
 
 </div>
 
-> Last modified: 2026-12-22 | Base commit: `ee80bbf`
+> Last modified: 2026-12-22 | Base commit: `b9cef5c`
 
 Align manages Paper, Folia and Velocity servers on hosts you own. Each host runs a small agent
 in Docker that starts its servers. The Align desktop app connects to every agent over SSH.
 
 - Start, stop and restart servers, and watch their console and logs live
-- Edit config files, `server.properties`, plugins and worlds, with automatic backups
+- Edit config files and `server.properties` and manage plugins, with automatic backups
+- Reset a world, whole or by dimension (deleted for good, without a backup)
 - Download Paper, Folia and Velocity from PaperMC, and Java from Adoptium, when needed
 - Move existing server folders in without copying them
 - No ports or settings are managed for you: each server keeps its own configuration
@@ -28,7 +29,7 @@ in Docker that starts its servers. The Align desktop app connects to every agent
 On each host (Linux with Docker):
 
 ```sh
-git clone <this repository> align
+git clone https://github.com/Sparxilium-Network/Align.git align
 cd align/deploy
 sudo ./setup.sh
 sudo ./align-import.sh /path/to/existing/server lobby   # optional, per server

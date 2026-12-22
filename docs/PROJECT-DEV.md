@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-22 | Base commit: `46d4d92`
+> Last modified: 2026-12-22 | Base commit: `b9cef5c`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -37,7 +37,8 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
   mounted read-only. The agent and every plugin run as uid 10001 and cannot add a key. The
   agent's own SSH host key is in `/data/ssh`: a plugin that reads it could impersonate the
   agent to a GUI on the same network path, but could not log in.
-- **Hands off the server settings.** No port allocation, no managed `server.properties` keys,
+- **Hands off the server settings.** Creating an instance writes `eula.txt`, the MOTD and the
+  optional port, nothing later. No port allocation, no managed `server.properties` keys,
   no RCON. `properties_set` validates values but owns no key. The port shown in the GUI is read
   from the server's own config, and the player count comes from a Server List Ping to it.
 - **Import by rename.** `align-import.sh` runs on the host as root, checks the server is not
@@ -61,6 +62,9 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `fill.rs`, `java.rs` | PaperMC downloads; Adoptium Java downloads (SHA-256 and GPG checked) |
 | `store.rs`, `upload.rs` | Core jar store, upload and download staging |
 | `audit.rs`, `redact.rs` | Audit log; output scrubbing hook |
+| `fsguard.rs` | Keeps file paths inside the instance folder |
+| `jarinfo.rs`, `props.rs`, `logs.rs`, `util.rs` | Jar inspection; `server.properties` editing; log parsing; helpers |
+| `mask.rs` | Masking of secrets in config files, from ABMPT; switched off in Align (every caller is an admin) |
 
 ## GUI modules (`gui`)
 
@@ -70,11 +74,14 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `src/ssh.rs` | SSH client: host key pinning, keys, the three subsystems |
 | `src/view.rs`, `src/settings_ui.rs` | Agent data to window rows; the settings page |
 | `src/config.rs`, `src/i18n.rs` | Settings file; texts from `locales/*.json` (same keys in both) |
+| `src/window.rs` | Moving, resizing and closing the frameless window |
 | `src/highlight.rs`, `src/ansi.rs` | Colors of the config editor and of the console |
 | `src/capture.rs` | Screenshots of a running window (`capture` feature only) |
 | `ui/theme.slint` | Colors, radii and sizes of both skins, dark and light |
 | `ui/widgets.slint`, `ui/icons.slint` | Buttons, fields, dropdowns, tabs; line icons |
 | `ui/app.slint`, `ui/settings.slint` | The main window; the settings page |
+| `ui/title_bar.slint`, `ui/scroll_bar.slint`, `ui/code_editor.slint` | Title bar; always-visible scroll bar; config editor |
+| `assets/` | Icon and font, see [gui/assets/README.md](../gui/assets/README.md) |
 
 **Skins.** `Theme.skin` is 0 (minimal lines) or 1 (soft and rounded); each has a dark and a
 light set. Take controls and `Palette` from `widgets.slint`, not from `std-widgets.slint`, and

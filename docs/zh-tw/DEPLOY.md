@@ -1,12 +1,12 @@
 # 部署 Align agent
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`bed9c37`
+> 最後修改：2026-12-22 ｜ 基於 commit：`b9cef5c`
 
 [English](../DEPLOY.md)
 
 每台跑 Minecraft 伺服器的主機上，各跑一個 agent。agent 是一個 Docker 容器，那台主機的每個伺服器都由它啟動，是它的子行程；Align GUI 透過 SSH 連到它。
 
-agent 不分配埠，也不改寫伺服器設定。伺服器的監聽位址，就是它自己的 `server.properties` 或 `velocity.toml` 裡寫的，跟你從 shell 直接啟動時完全一樣。
+agent 不分配埠，也不改寫伺服器設定。伺服器的監聽位址，就是它自己的 `server.properties` 或 `velocity.toml` 裡寫的，跟你從 shell 直接啟動時完全一樣。只有新建伺服器時會寫入幾個初始值：`eula.txt`、MOTD，以及你有填的埠。
 
 ## 需求
 
@@ -17,7 +17,7 @@ agent 不分配埠，也不改寫伺服器設定。伺服器的監聽位址，�
 ## 安裝
 
 ```sh
-git clone <本儲存庫> align
+git clone https://github.com/Sparxilium-Network/Align.git align
 cd align/deploy
 sudo ./setup.sh
 ```
@@ -108,6 +108,7 @@ Align 不會替你串接代理和後端，請自己在設定檔中設定（都�
 | `<data>/meta/<name>.json` | 每個實例的設定（jar、記憶體、Java、自動啟動） |
 | `<data>/jars/` | 從 PaperMC 下載或上傳的核心 jar |
 | `<data>/java/` | 從 Adoptium 下載的 Java |
-| `<data>/backups/` | 編輯檔案、變更插件、重置世界前的備份 |
+| `<data>/backups/` | 編輯檔案、變更插件、刪除插件資料夾內容前的備份。**重置世界不會備份**；刪除實例時，它的備份也會一併刪除。 |
+| `<data>/uploads/`、`<data>/downloads/` | GUI 與 agent 之間傳輸中的暫存檔案 |
 | `<data>/ssh/host_ed25519` | agent 的 SSH 主機金鑰 |
 | `<data>/audit/audit.jsonl` | 每位管理員做了哪些變更 |
