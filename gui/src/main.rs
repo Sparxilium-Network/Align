@@ -12,6 +12,7 @@ mod highlight;
 mod i18n;
 mod market;
 mod msg;
+mod pending;
 mod push;
 mod settings_ui;
 mod ssh;
@@ -58,6 +59,7 @@ fn main() -> anyhow::Result<()> {
     });
 
     callbacks::init(&ui, &tx, &prefs);
+    pending::wire(&ui);
 
     let weak = ui.as_weak();
     std::thread::spawn(move || {

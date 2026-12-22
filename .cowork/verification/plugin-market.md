@@ -11,6 +11,8 @@
 - Velocity：能列出 LuckPerms 的 Velocity 版本。過程中發現核心版本帶有 `(git-…)` 時認不出來，已修正。
 - 匯出：ZIP 內容與雜湊正確；腳本實際執行後下載的檔案雜湊相符，再次執行不覆蓋既有檔案。
 
-未測：安裝後真的開機載入、Linux 上的新版 agent、測試主機（agent 仍是舊版）、Velocity 的實際安裝、中途斷線。
+補測（真的 Paper 1.21.11）：以這些功能下載的 EssentialsX、EssentialsX Chat 與 Chunky 都能開機載入。
+
+未測：Linux 上的新版 agent、測試主機（agent 仍是舊版）、Velocity 的實際安裝、中途斷線。
 
 已知：柔和風格在視窗寬度約 1090 px 以下時，標題列按鈕會把內容撐出畫面，這是原本就有的問題。

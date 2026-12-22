@@ -90,6 +90,7 @@ pub fn rows(list: &[Value], stats: &Value) -> Vec<InstRow> {
                 cpu: s.and_then(|s| s["cpu_percent"].as_f64()).map(|c| format!("{c:.0}%")).unwrap_or("-".into()).into(),
                 mem: s.and_then(|s| s["rss_mb"].as_f64()).map(fmt_mb).unwrap_or("-".into()).into(),
                 name: n.into(),
+                pending: crate::pending::count(i) as i32,
                 ..Default::default()
             }
         })

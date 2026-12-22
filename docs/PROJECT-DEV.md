@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-23 | Base commit: `9800b48`
+> Last modified: 2026-12-23 | Base commit: `9fd57aa`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -64,6 +64,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `instance/mod.rs` | Instance registry, create/adopt/update/delete, start/stop, console |
 | `instance/process.rs` | Child process, output capture, ready and exit detection |
 | `instance/{files,properties,plugins,world,download,stats}.rs` | File tools, typed server.properties, plugin deploy/rollback and enable/disable (`.jar.disabled`), world reset, staged downloads, /proc usage |
+| `instance/pending.rs` | What changed since a running instance started and waits for a restart |
 | `slp.rs` | Server List Ping (player count) |
 | `fill.rs`, `java.rs` | PaperMC downloads; Adoptium Java downloads (SHA-256 and GPG checked) |
 | `store.rs`, `upload.rs` | Core jar store, upload and download staging |
@@ -81,6 +82,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `src/worker/` | The worker loop and polling (`mod.rs`); commands and their results, one file per tab or dialog |
 | `src/market/` | Modrinth and Hangar clients, install plans with dependencies, checked downloads, pictures, export. Blocking; taken over from Smart Plugin Assistant |
 | `src/push.rs` | Copies the state into the window |
+| `src/pending.rs` | Marks changes the running server has not taken over yet, in the list, tabs and rows |
 | `src/ssh.rs` | SSH client: host key pinning, keys, the three subsystems |
 | `src/view.rs`, `src/settings_ui.rs` | Agent data to window rows; the settings page |
 | `src/config.rs`, `src/i18n.rs` | Settings file; texts from `locales/*.json` (same keys in both) |

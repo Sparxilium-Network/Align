@@ -1,13 +1,13 @@
 // Noto Sans TC (SIL OFL 1.1), compiled into the executable; see assets/README.md.
 import "../assets/fonts/NotoSansTC-VariableFont_wght.ttf";
 import { ListView, ScrollView } from "std-widgets.slint";
-import { Button, LineEdit, CheckBox, ComboBox, TabBar, Palette, DialogFrame, Warning } from "widgets.slint";
+import { Button, LineEdit, CheckBox, ComboBox, TabBar, Palette, DialogFrame, Warning, PendingChip } from "widgets.slint";
 import { Icon, Icons } from "icons.slint";
-import { Theme, AppearanceSync, WindowCtl, T, Tip } from "theme.slint";
+import { Theme, AppearanceSync, WindowCtl, T, Tip, Pending } from "theme.slint";
 import { TitleBar } from "title_bar.slint";
 import { SideScrollBar } from "scroll_bar.slint";
 import { CodeEditor } from "code_editor.slint";
-export { Theme, WindowCtl, T }
+export { Theme, WindowCtl, T, Pending }
 export { SettingsState, CoreJarRow, SourceRow } from "settings.slint";
 import { SettingsPage, SettingsState } from "settings.slint";
 export { MarketState, MarketRow, PlanRow } from "market.slint";
@@ -32,6 +32,8 @@ export struct InstRow {
     players: string,
     cpu: string,
     mem: string,
+    // changes waiting for a restart
+    pending: int,
 }
 
 export struct Fact {
@@ -530,7 +532,12 @@ export component AppWindow inherits Window {
                                         alignment: center;
                                         horizontal-stretch: 1;
                                         spacing: 2px;
-                                        Text { text: inst.name; overflow: elide; font-weight: 600; }
+                                        HorizontalLayout {
+                                            spacing: 6px;
+                                            Text { text: inst.name; overflow: elide; font-weight: 600; vertical-alignment: center; }
+                                            if inst.pending > 0: PendingChip { text: T.format("pending.count", ["count", inst.pending]); }
+                                            Rectangle { }
+                                        }
                                         HorizontalLayout {
                                             spacing: 6px;
                                             if inst.software != "": Text { text: inst.software + " " + inst.software-version; font-size: 11px; color: Theme.muted; }
@@ -633,13 +640,34 @@ export component AppWindow inherits Window {
                     }
                     Button { text: T.get("detail.delete"); icon: Icons.trash; compact: true; danger: true; enabled: !root.action-running; clicked => { root.open-dialog("delete"); } }
                 }
+                if Pending.total > 0: Rectangle {
+                    background: Theme.warn.transparentize(82%);
+                    border-width: 1px;
+                    border-color: Theme.warn;
+                    border-radius: Theme.small-radius;
+                    HorizontalLayout {
+                        padding: 8px;
+                        padding-left: 12px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { text: T.format("pending.title", ["count", Pending.total]); font-weight: 700; color: Theme.warn; overflow: elide; }
+                            Text { text: Pending.summary; font-size: 12px; overflow: elide; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Button { text: T.get("detail.restart"); icon: Icons.restart; enabled: !root.action-running && root.d-status == "running"; clicked => { root.confirm-action = "restart"; } }
+                        }
+                    }
+                }
                 TabBar {
                     tabs: [
                         { title: T.get("tab.console"), icon: Icons.terminal },
                         { title: T.get("tab.status"), icon: Icons.chart },
-                        { title: T.get("tab.plugins"), icon: Icons.plug },
-                        { title: T.get("tab.files"), icon: Icons.folder },
-                        { title: "server.properties", icon: Icons.list },
+                        { title: T.get("tab.plugins"), icon: Icons.plug, pending: Pending.plugins },
+                        { title: T.get("tab.files"), icon: Icons.folder, pending: Pending.files },
+                        { title: "server.properties", icon: Icons.list, pending: Pending.properties },
                     ];
                     current-index <=> root.detail-tab;
                 }
@@ -750,8 +778,8 @@ export component AppWindow inherits Window {
                                 Button { text: T.get("plugins.upload"); icon: Icons.upload; small: true; enabled: !root.plugin-busy; clicked => { root.upload-plugin(); } }
                             }
                             Text {
-                                text: T.get("plugins.no_restart_note");
-                                color: Palette.foreground.transparentize(35%);
+                                text: Pending.removed != "" ? T.format("pending.plugin_removed", ["plugins", Pending.removed]) : T.get("plugins.no_restart_note");
+                                color: Pending.removed != "" ? Theme.warn : Palette.foreground.transparentize(35%);
                                 font-size: 12px;
                                 wrap: word-wrap;
                             }
@@ -761,64 +789,76 @@ export component AppWindow inherits Window {
                                 sv3 := ListView {
                                     vertical-scrollbar-policy: always-off;
                                     vertical-stretch: 1;
-                                    for p in root.plugins: HorizontalLayout {
-                                        padding: 4px;
-                                        spacing: 6px;
-                                        VerticalLayout {
-                                            alignment: center;
-                                            CheckBox { checked: p.enabled; enabled: !root.plugin-busy; toggled => { MarketState.set-enabled(p.name, self.checked); } }
-                                        }
-                                        VerticalLayout {
-                                            alignment: center;
-                                            horizontal-stretch: 1;
-                                            min-width: 80px;
-                                            opacity: p.enabled ? 1 : 0.55;
-                                            Text { text: p.enabled ? p.name : T.format("plugins.disabled", ["plugin", p.name]); font-weight: 700; overflow: elide; }
-                                            Text { text: p.file; font-size: 11px; overflow: elide; color: Palette.foreground.transparentize(35%); }
-                                        }
-                                        if p.update != "": Button {
-                                            text: T.get("market.update");
-                                            enabled: !root.plugin-busy && !MarketState.busy;
-                                            clicked => {
-                                                MarketState.back = "";
-                                                MarketState.review-updates(p.sha512);
+                                    for p in root.plugins: Rectangle {
+                                        property <string> pending: Pending.change("plugin", p.name);
+                                        background: self.pending != "" ? Theme.warn.transparentize(86%) : transparent;
+                                        if pending != "": Rectangle { x: 0; width: 3px; background: Theme.warn; }
+                                        HorizontalLayout {
+                                            padding: 4px;
+                                            spacing: 6px;
+                                            VerticalLayout {
+                                                alignment: center;
+                                                CheckBox { checked: p.enabled; enabled: !root.plugin-busy; toggled => { MarketState.set-enabled(p.name, self.checked); } }
                                             }
-                                        }
-                                        VerticalLayout {
-                                            alignment: center;
-                                            width: 120px;
-                                            Text { text: p.version; overflow: elide; }
-                                            Text { text: p.update != "" ? "→ " + p.update : p.origin; font-size: 11px; overflow: elide; color: p.update != "" ? Theme.ok : Palette.foreground.transparentize(35%); }
-                                        }
-                                        Button {
-                                            text: T.get("plugins.config");
-                                            icon: Icons.folder;
-                                            small: true;
-                                            clicked => {
-                                                root.files-dir = "plugins/" + p.name;
-                                                root.detail-tab = 3;
-                                                root.load-files();
+                                            VerticalLayout {
+                                                alignment: center;
+                                                horizontal-stretch: 1;
+                                                min-width: 80px;
+                                                opacity: p.enabled || pending != "" ? 1 : 0.55;
+                                                HorizontalLayout {
+                                                    spacing: 6px;
+                                                    Text { text: p.enabled ? p.name : T.format("plugins.disabled", ["plugin", p.name]); font-weight: 700; overflow: elide; vertical-alignment: center; }
+                                                    if pending != "": PendingChip {
+                                                        text: pending == "added" ? T.get("pending.plugin_added") : pending == "disabled" ? T.get("pending.plugin_disabled") : T.get("pending.plugin_changed");
+                                                    }
+                                                    Rectangle { }
+                                                }
+                                                Text { text: p.file; font-size: 11px; overflow: elide; color: Palette.foreground.transparentize(35%); }
                                             }
-                                        }
-                                        Button {
-                                            text: T.get("plugins.rollback");
-                                            icon: Icons.undo;
-                                            small: true;
-                                            enabled: !root.plugin-busy && p.backups > 0;
-                                            clicked => {
-                                                root.confirm-target = p.name;
-                                                root.confirm-action = "plugin-rollback";
+                                            if p.update != "": Button {
+                                                text: T.get("market.update");
+                                                enabled: !root.plugin-busy && !MarketState.busy;
+                                                clicked => {
+                                                    MarketState.back = "";
+                                                    MarketState.review-updates(p.sha512);
+                                                }
                                             }
-                                        }
-                                        Button {
-                                            text: T.get("plugins.remove");
-                                            icon: Icons.trash;
-                                            small: true;
-                                            danger: true;
-                                            enabled: !root.plugin-busy;
-                                            clicked => {
-                                                root.confirm-target = p.name;
-                                                root.confirm-action = "plugin-remove";
+                                            VerticalLayout {
+                                                alignment: center;
+                                                width: 120px;
+                                                Text { text: p.version; overflow: elide; }
+                                                Text { text: p.update != "" ? "→ " + p.update : p.origin; font-size: 11px; overflow: elide; color: p.update != "" ? Theme.ok : Palette.foreground.transparentize(35%); }
+                                            }
+                                            Button {
+                                                text: T.get("plugins.config");
+                                                icon: Icons.folder;
+                                                small: true;
+                                                clicked => {
+                                                    root.files-dir = "plugins/" + p.name;
+                                                    root.detail-tab = 3;
+                                                    root.load-files();
+                                                }
+                                            }
+                                            Button {
+                                                text: T.get("plugins.rollback");
+                                                icon: Icons.undo;
+                                                small: true;
+                                                enabled: !root.plugin-busy && p.backups > 0;
+                                                clicked => {
+                                                    root.confirm-target = p.name;
+                                                    root.confirm-action = "plugin-rollback";
+                                                }
+                                            }
+                                            Button {
+                                                text: T.get("plugins.remove");
+                                                icon: Icons.trash;
+                                                small: true;
+                                                danger: true;
+                                                enabled: !root.plugin-busy;
+                                                clicked => {
+                                                    root.confirm-target = p.name;
+                                                    root.confirm-action = "plugin-remove";
+                                                }
                                             }
                                         }
                                     }
@@ -871,6 +911,7 @@ export component AppWindow inherits Window {
                                         sv4 := ListView {
                                             vertical-scrollbar-policy: always-off;
                                             for f in root.files: Rectangle {
+                                                property <bool> pending: Pending.change(f.folder ? "folder" : "file", f.path) != "";
                                                 height: 26px;
                                                 background: !f.folder && f.path == root.edit-path ? Theme.selected : (fta.has-hover ? Theme.hover : transparent);
                                                 fta := TouchArea {
@@ -904,7 +945,8 @@ export component AppWindow inherits Window {
                                                             commands: f.open ? "M 1 2 L 9 2 L 5 8 Z" : "M 2 1 L 8 5 L 2 9 Z";
                                                         }
                                                     }
-                                                    Text { text: f.name; font-size: 12px; font-weight: f.folder ? 600 : 400; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                                                    Text { text: f.name; font-size: 12px; font-weight: f.folder || pending ? 600 : 400; color: pending ? Theme.warn : Palette.foreground; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                                                    if pending: Dot { width: 7px; height: 7px; background: Theme.warn; y: (parent.height - self.height) / 2; }
                                                     Text { text: f.size; font-size: 11px; color: Palette.foreground.transparentize(40%); vertical-alignment: center; }
                                                 }
                                             }
@@ -952,6 +994,12 @@ export component AppWindow inherits Window {
                                         enabled: root.edit-path != "" && root.edit-dirty && !root.files-busy;
                                         clicked => { root.save-file(); }
                                     }
+                                }
+                                if root.edit-path != "" && Pending.change("file", root.edit-path) != "": Text {
+                                    text: T.get("pending.file_note");
+                                    font-size: 12px;
+                                    wrap: word-wrap;
+                                    color: Theme.warn;
                                 }
                                 CodeEditor {
                                     select-request: root.edit-select;
@@ -1001,43 +1049,56 @@ export component AppWindow inherits Window {
                                 sv5 := ListView {
                                     vertical-scrollbar-policy: always-off;
                                     vertical-stretch: 1;
-                                    for p in root.props: HorizontalLayout {
-                                        padding: 4px;
-                                        spacing: 10px;
-                                        VerticalLayout {
-                                            horizontal-stretch: 1;
-                                            HorizontalLayout {
-                                                spacing: 6px;
-                                                Text { text: p.key; font-weight: 700; vertical-alignment: center; }
-                                                if p.new-world: Rectangle {
-                                                    width: nw.preferred-width + 8px;
-                                                    border-radius: 3px;
-                                                    background: #a06a10;
-                                                    nw := Text { text: T.get("props.new_world"); font-size: 10px; color: white; }
+                                    for p in root.props: Rectangle {
+                                        property <string> pending: Pending.change("property", p.key);
+                                        background: self.pending != "" ? Theme.warn.transparentize(86%) : transparent;
+                                        if pending != "": Rectangle { x: 0; width: 3px; background: Theme.warn; }
+                                        HorizontalLayout {
+                                            padding: 4px;
+                                            spacing: 10px;
+                                            VerticalLayout {
+                                                horizontal-stretch: 1;
+                                                HorizontalLayout {
+                                                    spacing: 6px;
+                                                    Text { text: p.key; font-weight: 700; vertical-alignment: center; }
+                                                    if p.new-world: Rectangle {
+                                                        width: nw.preferred-width + 8px;
+                                                        border-radius: 3px;
+                                                        background: #a06a10;
+                                                        nw := Text { text: T.get("props.new_world"); font-size: 10px; color: white; }
+                                                    }
+                                                    if pending != "": PendingChip { text: T.get("pending.property"); }
+                                                    if pending != "": Text {
+                                                        text: Pending.running(p.key) != "" ? T.format("pending.running", ["value", Pending.running(p.key)]) : "";
+                                                        font-size: 11px;
+                                                        color: Theme.warn;
+                                                        vertical-alignment: center;
+                                                        overflow: elide;
+                                                    }
+                                                    Rectangle { }
                                                 }
-                                                Rectangle { }
+                                                Text { text: p.desc; font-size: 11px; wrap: word-wrap; color: Palette.foreground.transparentize(35%); }
                                             }
-                                            Text { text: p.desc; font-size: 11px; wrap: word-wrap; color: Palette.foreground.transparentize(35%); }
-                                        }
-                                        VerticalLayout {
-                                            width: 220px;
-                                            alignment: center;
-                                            if p.kind == 0: CheckBox {
-                                                text: p.unset ? T.get("props.default") : "";
-                                                checked: p.value == "true";
-                                                toggled => { root.prop-edited(p.key, p.kind, self.checked ? "true" : "false"); }
+                                            VerticalLayout {
+                                                width: 220px;
+                                                alignment: center;
+                                                if p.kind == 0: CheckBox {
+                                                    text: p.unset ? T.get("props.default") : "";
+                                                    checked: p.value == "true";
+                                                    toggled => { root.prop-edited(p.key, p.kind, self.checked ? "true" : "false"); }
+                                                }
+                                                if p.kind == 1: ComboBox {
+                                                    model: p.options;
+                                                    current-value: p.value;
+                                                    selected(v) => { root.prop-edited(p.key, p.kind, v); }
+                                                }
+                                                if p.kind >= 2: LineEdit {
+                                                    text: p.value;
+                                                    placeholder-text: p.unset ? T.get("props.server_default") : p.hint;
+                                                    edited(t) => { root.prop-edited(p.key, p.kind, t); }
+                                                }
+                                                if p.kind == 2 && p.hint != "": Text { text: p.hint; font-size: 10px; color: Palette.foreground.transparentize(40%); }
                                             }
-                                            if p.kind == 1: ComboBox {
-                                                model: p.options;
-                                                current-value: p.value;
-                                                selected(v) => { root.prop-edited(p.key, p.kind, v); }
-                                            }
-                                            if p.kind >= 2: LineEdit {
-                                                text: p.value;
-                                                placeholder-text: p.unset ? T.get("props.server_default") : p.hint;
-                                                edited(t) => { root.prop-edited(p.key, p.kind, t); }
-                                            }
-                                            if p.kind == 2 && p.hint != "": Text { text: p.hint; font-size: 10px; color: Palette.foreground.transparentize(40%); }
                                         }
                                     }
                                 }

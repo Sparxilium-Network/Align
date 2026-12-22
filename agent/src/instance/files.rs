@@ -197,6 +197,7 @@ impl Manager {
         }
         let backup = self.backup_file(inst, &rel_norm, &p)?;
         util::write_atomic(&p, new.as_bytes())?;
+        self.note_write(inst, &rel_norm, backup.is_some().then_some(old.as_str()), &new);
         Ok(match backup {
             Some(b) => format!("wrote '{rel_norm}' ({} bytes); previous version backed up to {b}", new.len()),
             None => format!("created '{rel_norm}' ({} bytes)", new.len()),

@@ -9,6 +9,7 @@ use crate::{
     market::{api::Confidence, plan::Plan},
     model,
     msg::{key_of, split_key},
+    pending::Changes,
     settings_ui,
     state::State,
     view,
@@ -59,6 +60,7 @@ fn detail(st: &State) -> Part {
     let stats = view::stats_of(src.map_or(&no_stats, |s| &s.stats), sel_name);
     let charts = detail.map(|d| view::charts(d, src.and_then(|s| s.hist.get(sel_name)), stats)).unwrap_or_default();
     let facts = detail.map(|d| view::facts(d, stats)).unwrap_or_default();
+    let changes = Changes::of(detail);
     let text = |key: &str| detail.and_then(|d| d[key].as_str()).unwrap_or("").to_string();
     let (kind, status) = (text("kind"), text("status"));
     let (software, version) = detail.map(|d| { let (n, v) = view::software(d); (n, v.to_string()) }).unwrap_or_default();
@@ -72,6 +74,7 @@ fn detail(st: &State) -> Part {
         ui.set_d_software(software.into());
         ui.set_d_software_version(version.into());
         ui.set_charts(model(charts));
+        changes.show(ui);
     })
 }
 

@@ -2,6 +2,7 @@
 
 mod download;
 mod files;
+mod pending;
 mod plugins;
 mod process;
 mod properties;
@@ -94,6 +95,8 @@ struct Runtime {
     proc: Option<Arc<ProcHandle>>,
     generation: u64,
     last_exit: Option<String>,
+    /// What the running server loaded (see `pending`).
+    baseline: Option<pending::Baseline>,
 }
 
 #[derive(Debug, Clone)]
@@ -136,6 +139,7 @@ impl Instance {
                 proc: None,
                 generation: 0,
                 last_exit: None,
+                baseline: None,
             }),
             busy: Mutex::new(None),
         }
@@ -242,6 +246,8 @@ pub struct InstanceSummary {
     pub imported: bool,
     pub online_players: Option<u32>,
     pub plugins: Vec<plugins::InstalledPlugin>,
+    /// Changes made since the start that need a restart to take effect.
+    pub pending: Vec<pending::Pending>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub busy: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -605,6 +611,7 @@ impl Manager {
             imported: m.imported,
             online_players: self.online_players(inst).await,
             plugins: self.installed_plugins(&m.name),
+            pending: self.pending(inst),
             busy: inst.busy_info(),
             last_exit,
         }
@@ -885,15 +892,18 @@ impl Manager {
         let queue = self.boot_queue.lock().await;
 
         let m = inst.meta();
+        let updates_plugins = self.has_update_folder(&m.name);
         let result = (|| -> Result<Arc<ProcHandle>> {
             let java = &self.java.path(&m.java).with_context(|| {
                 format!("java runtime '{}' is not installed; choose another with instance_update java", m.java)
             })?;
             let jar = self.jar_path(&m)?;
             let dir = self.dir(&m.name);
+            let baseline = self.baseline(&m.name);
             let my_gen = {
                 let mut rt = inst.rt.lock().unwrap();
                 rt.generation += 1;
+                rt.baseline = Some(baseline);
                 rt.generation
             };
             let weak = Arc::downgrade(inst);
@@ -951,6 +961,7 @@ impl Manager {
         drop(queue);
         if failure.is_none() {
             self.mark_initialized(inst);
+            self.settle_baseline(inst, updates_plugins);
             inst.set_status(Status::Running);
         }
         let (errors, error_count, warning_count) = proc.boot_summary(15);

@@ -340,6 +340,25 @@ export component ComboBox inherits Rectangle {
 export struct TabItem {
     title: string,
     icon: string,
+    // changes on this page that are not in effect yet
+    pending: int,
+}
+
+// Marks something the running server has not taken over yet.
+export component PendingChip inherits Rectangle {
+    in property <string> text;
+    height: 17px;
+    width: max(self.height, label.preferred-width + 12px);
+    border-radius: self.height / 2;
+    background: Theme.warn;
+    label := Text {
+        text: root.text;
+        font-size: 11px;
+        font-weight: 700;
+        color: Theme.dark ? #241a05 : white;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
 }
 
 // Row of tabs: underlined in the minimal skin, capsules in a bar in the soft one.
@@ -379,6 +398,10 @@ export component TabBar inherits Rectangle {
                     vertical-alignment: center;
                     color: current ? Theme.tab-text : Theme.muted;
                     font-weight: current ? 700 : Theme.font-weight;
+                }
+                if tab.pending > 0: VerticalLayout {
+                    alignment: center;
+                    PendingChip { text: tab.pending; }
                 }
             }
             if current && !Theme.soft: Rectangle {

@@ -97,6 +97,28 @@ export global Tip {
 
 // Text of the window (as in MISF): keys of gui/locales/*.json, looked up in Rust.
 // T.format takes names and values in turn: T.format("confirm.stop", ["name", root.selected]).
+// What the selected instance's running server has not taken over yet (src/pending.rs).
+export global Pending {
+    in property <int> total;
+    in property <int> plugins;
+    in property <int> properties;
+    in property <int> files;
+    in property <string> summary;
+    // plugins that are gone from the list but still loaded
+    in property <string> removed;
+    // raised with every change, so that rows look themselves up again
+    in-out property <int> rev;
+    pure callback lookup(kind: string, name: string, rev: int) -> string;
+    pure callback lookup-running(name: string, rev: int) -> string;
+    // kind: "plugin", "property", "file" or "folder"; "" when nothing is pending
+    public pure function change(kind: string, name: string) -> string {
+        return self.lookup(kind, name, self.rev);
+    }
+    public pure function running(name: string) -> string {
+        return self.lookup-running(name, self.rev);
+    }
+}
+
 export global T {
     // Index of i18n::Language: 0 zh-TW, 1 en-US.
     in property <int> language;

@@ -10,7 +10,7 @@ English | [繁體中文](README.zh-TW.md)
 
 </div>
 
-> Last modified: 2026-12-23 | Base commit: `9800b48`
+> Last modified: 2026-12-23 | Base commit: `9fd57aa`
 
 Align manages Paper, Folia and Velocity servers on hosts you own. Each host runs a small agent
 in Docker that starts its servers. The Align desktop app connects to every agent over SSH.
@@ -19,6 +19,7 @@ in Docker that starts its servers. The Align desktop app connects to every agent
 - Edit config files and `server.properties` and manage plugins, with automatic backups
 - Find, install and update plugins from Modrinth and Hangar with their dependencies, turn plugins
   on and off, and export them as a ZIP or a download script
+- See which changes a running server has not taken over yet: marked in the list, tabs and rows
 - Reset a world, whole or by dimension (deleted for good, without a backup). Resetting single
   dimensions keeps the seed and player data
 - Download Paper, Folia and Velocity from PaperMC, and Java from Adoptium, when needed

@@ -171,6 +171,11 @@ fn spec(key: &str) -> Option<&'static Spec> {
     SPECS.iter().find(|s| s.key == key)
 }
 
+/// Settings the server reads at every start.
+pub(super) fn restart_keys() -> impl Iterator<Item = &'static str> {
+    SPECS.iter().filter(|s| s.effect == Effect::Restart).map(|s| s.key)
+}
+
 fn managed(key: &str) -> bool {
     MANAGED_PROPS.contains(&key) || FORCED_PROPS.iter().any(|(k, _)| *k == key)
 }
@@ -413,7 +418,9 @@ impl Manager {
         let mut backup = None;
         if !changed.is_empty() {
             backup = self.backup_file(inst, "server.properties", &path)?;
-            util::write_atomic(&path, &file.encode(&props::set_many(old_text, &kv)))?;
+            let new_text = props::set_many(old_text, &kv);
+            util::write_atomic(&path, &file.encode(&new_text))?;
+            self.note_write(inst, super::pending::PROPERTIES, Some(old_text), &new_text);
         }
         if changed.iter().any(|c| c.effect == Effect::NewWorld) {
             notes.push(

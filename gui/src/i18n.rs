@@ -153,6 +153,7 @@ mod tests {
         include_str!("i18n.rs"),
         include_str!("main.rs"),
         include_str!("callbacks.rs"),
+        include_str!("pending.rs"),
         include_str!("push.rs"),
         include_str!("state.rs"),
         include_str!("worker/console.rs"),

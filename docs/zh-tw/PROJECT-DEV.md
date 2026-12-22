@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`9800b48`
+> 最後修改：2026-12-23 ｜ 基於 commit：`9fd57aa`
 
 [English](../PROJECT-DEV.md)
 
@@ -63,6 +63,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `instance/mod.rs` | 實例登記、建立、匯入、修改、刪除、開關機、主控台 |
 | `instance/process.rs` | 子行程、輸出擷取、開機完成與結束偵測 |
 | `instance/{files,properties,plugins,world,download,stats}.rs` | 檔案工具、server.properties 型別檢查、插件部署與回復、啟用與停用（`.jar.disabled`）、世界重置、下載暫存、/proc 資源用量 |
+| `instance/pending.rs` | 執行中的實例啟動後改了什麼、還在等重新啟動 |
 | `slp.rs` | Server List Ping（線上人數） |
 | `fill.rs`、`java.rs` | 從 PaperMC 下載核心；從 Adoptium 下載 Java（檢查 SHA-256 與 GPG） |
 | `store.rs`、`upload.rs` | 核心 jar 存放區、上傳與下載暫存 |
@@ -80,6 +81,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `src/worker/` | 背景工作的主迴圈與輪詢（`mod.rs`）；各分頁或對話框的指令與結果處理，一個分頁一個檔案 |
 | `src/market/` | Modrinth 與 Hangar 用戶端、含依賴的安裝計畫、下載檢查、圖片、匯出。會阻塞執行緒；移植自 Smart Plugin Assistant |
 | `src/push.rs` | 把狀態複製到視窗 |
+| `src/pending.rs` | 在清單、分頁與各列標示伺服器尚未套用的變更 |
 | `src/ssh.rs` | SSH 用戶端：主機金鑰釘選、金鑰、三個 subsystem |
 | `src/view.rs`、`src/settings_ui.rs` | 把 agent 資料轉成畫面資料；設定頁 |
 | `src/config.rs`、`src/i18n.rs` | 設定檔；`locales/*.json` 的文字（兩種語言的 key 必須相同） |
