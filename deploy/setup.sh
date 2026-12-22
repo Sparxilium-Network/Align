@@ -185,6 +185,26 @@ write_admin_keys() {
   mv "$tmp" "$CONF/admin_keys"
 }
 
+# check_data_folder DIR: the folder gets mode 750 and uid 10001, so only accept one that is
+# Align's already, or new, or empty. Taking over a home or system folder locks people out.
+check_data_folder() {
+  local d=$1 h
+  case $d in
+    / | /home | /media | /mnt | /opt | /srv | /tmp | /var | /var/lib | \
+    /bin | /bin/* | /boot | /boot/* | /dev | /dev/* | /etc | /etc/* | /lib | /lib/* | /lib64 | /lib64/* | \
+    /proc | /proc/* | /root | /run | /run/* | /sbin | /sbin/* | /sys | /sys/* | /usr | /usr/*)
+      fail "$d is a system folder; use a folder of its own, e.g. /srv/align" ;;
+  esac
+  [ -e "$d" ] || return 0
+  [ -d "$d" ] || fail "$d is not a folder"
+  [ -d "$d/instances" ] && [ -d "$d/meta" ] && return 0
+  while IFS=: read -r _ _ _ _ _ h _; do
+    [ "$h" != "$d" ] || fail "$d is a home folder; use a folder of its own, e.g. $d/align"
+  done < <(getent passwd)
+  [ -z "$(find "$d" -mindepth 1 -maxdepth 1 ! -name lost+found -print -quit)" ] ||
+    fail "$d is not empty and not an Align data folder; use a new folder, e.g. $d/align"
+}
+
 MODE=${1:-}
 case $MODE in "" | upgrade) ;; *) echo "Usage: sudo ./setup.sh [upgrade]" >&2; exit 2 ;; esac
 
@@ -203,6 +223,8 @@ if [ "$MODE" != upgrade ]; then
   echo "  in without copying only when they are on the same filesystem (disk / partition)."
   DATA=$(ask "data folder" "$(get ALIGN_DATA_HOST)")
   case $DATA in /*) ;; *) fail "use an absolute path" ;; esac
+  DATA=$(readlink -m -- "$DATA")
+  check_data_folder "$DATA"
   put ALIGN_DATA_HOST "$DATA"
 
   bold "3. GUI address (SSH)"
@@ -230,6 +252,7 @@ fi
 
 DATA=$(get ALIGN_DATA_HOST); DATA=${DATA:-/srv/align}
 CONF=$(get ALIGN_CONFIG_HOST); CONF=${CONF:-/etc/align}
+check_data_folder "$(readlink -m -- "$DATA")"
 
 bold "5. Folders"
 install -d -o root -g root -m 755 "$CONF"
