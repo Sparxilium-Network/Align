@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="gui/assets/icons/align-256.png" alt="Align" width="128" height="128">
+
 # Align
 
 **用一個桌面程式管理你自己的 Minecraft 伺服器**
@@ -8,7 +10,7 @@
 
 </div>
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`bed9c37`
+> 最後修改：2026-12-22 ｜ 基於 commit：`ee80bbf`
 
 Align 管理你自己主機上的 Paper、Folia 和 Velocity 伺服器。每台主機在 Docker 中跑一個小型 agent，由它啟動伺服器；Align 桌面程式透過 SSH 連到每個 agent。
 

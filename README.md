@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="gui/assets/icons/align-256.png" alt="Align" width="128" height="128">
+
 # Align
 
 **Run your own Minecraft servers from one desktop app**
@@ -8,7 +10,7 @@ English | [繁體中文](README.zh-TW.md)
 
 </div>
 
-> Last modified: 2026-12-22 | Base commit: `bed9c37`
+> Last modified: 2026-12-22 | Base commit: `ee80bbf`
 
 Align manages Paper, Folia and Velocity servers on hosts you own. Each host runs a small agent
 in Docker that starts its servers. The Align desktop app connects to every agent over SSH.
