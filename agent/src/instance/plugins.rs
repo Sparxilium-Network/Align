@@ -7,6 +7,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
+use sha2::Digest;
 
 use super::{BootReport, Instance, Manager, StopReport};
 use crate::{jarinfo, logs, store::sanitize_jar_filename, util};
@@ -16,6 +17,28 @@ pub struct InstalledPlugin {
     pub name: String,
     pub version: Option<String>,
     pub file: String,
+    /// The jar is kept in plugins/ as `<name>.jar.disabled`, which the server ignores.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+}
+
+/// Added to a jar's file name to keep the server from loading it.
+const DISABLED: &str = ".disabled";
+
+/// The jar name without the disabled suffix, or `None` when the file is not a plugin jar.
+fn jar_name(file: &str) -> Option<(&str, bool)> {
+    let (name, disabled) = match file.strip_suffix(DISABLED) {
+        Some(n) => (n, true),
+        None => (file, false),
+    };
+    name.ends_with(".jar").then_some((name, disabled))
+}
+
+/// What identifies a jar's content to a plugin site.
+#[derive(Debug, Serialize)]
+pub struct JarIdentity {
+    pub sha512: String,
+    pub size: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -47,6 +70,11 @@ fn backup_dirname(plugin: &str) -> String {
         .collect()
 }
 
+/// An update of a disabled plugin must not turn it on.
+fn all_disabled(jars: &[PathBuf]) -> bool {
+    !jars.is_empty() && jars.iter().all(|j| j.extension().is_some_and(|x| x == "disabled"))
+}
+
 impl Manager {
     fn plugins_dir(&self, name: &str) -> PathBuf {
         self.dir(name).join("plugins")
@@ -67,25 +95,77 @@ impl Manager {
         let proxy = self.is_proxy(name);
         for e in rd.flatten() {
             let p = e.path();
-            if !p.is_file() || p.extension().is_none_or(|x| x != "jar") {
+            let file = e.file_name().to_string_lossy().into_owned();
+            let Some((_, disabled)) = jar_name(&file) else { continue };
+            if !p.is_file() {
                 continue;
             }
-            let file = e.file_name().to_string_lossy().into_owned();
             match jarinfo::plugin_info_for(&p, proxy) {
                 Ok(i) => out.push(InstalledPlugin {
                     name: i.name,
                     version: i.version,
                     file,
+                    disabled,
                 }),
                 Err(_) => out.push(InstalledPlugin {
                     name: format!("(unknown: {file})"),
                     version: None,
                     file,
+                    disabled,
                 }),
             }
         }
         out.sort_by_key(|p| p.name.to_lowercase());
         out
+    }
+
+    /// SHA-512 and size of an installed jar; hashed again only when its size or mtime changes.
+    pub fn plugin_identity(&self, inst: &str, file: &str) -> Result<JarIdentity> {
+        let path = self.plugins_dir(inst).join(file);
+        let md = std::fs::metadata(&path)?;
+        let stamp = (md.len(), md.modified().ok());
+        if let Some((s, sha512)) = self.plugin_hashes.lock().unwrap().get(&path)
+            && *s == stamp
+        {
+            return Ok(JarIdentity { sha512: sha512.clone(), size: md.len() });
+        }
+        let mut h = sha2::Sha512::new();
+        std::io::copy(&mut std::fs::File::open(&path)?, &mut h)?;
+        let sha512 = hex::encode(h.finalize());
+        let mut cache = self.plugin_hashes.lock().unwrap();
+        cache.retain(|p, _| p.exists());
+        cache.insert(path, (stamp, sha512.clone()));
+        Ok(JarIdentity { sha512, size: md.len() })
+    }
+
+    /// Turn a plugin on or off by renaming its jar; the server sees it on the next start.
+    pub fn plugin_set_enabled(&self, inst: &Arc<Instance>, plugin: &str, enabled: bool) -> Result<String> {
+        let dir = self.plugins_dir(&inst.name);
+        let found: Vec<InstalledPlugin> =
+            self.installed_plugins(&inst.name).into_iter().filter(|p| p.name.eq_ignore_ascii_case(plugin)).collect();
+        if found.is_empty() {
+            bail!("plugin '{plugin}' is not installed in '{}'", inst.name);
+        }
+        let state = if enabled { "enabled" } else { "disabled" };
+        let change: Vec<_> = found.iter().filter(|p| p.disabled == enabled).collect();
+        if change.is_empty() {
+            return Ok(format!("plugin '{plugin}' is already {state}"));
+        }
+        if enabled && found.len() > 1 {
+            bail!("'{plugin}' has {} jars in plugins/; remove the ones you do not want first", found.len());
+        }
+        for p in change {
+            let (name, _) = jar_name(&p.file).context("bad jar")?;
+            let target = dir.join(if enabled { name.to_string() } else { format!("{name}{DISABLED}") });
+            if target.exists() {
+                bail!("plugins/{} already exists", target.file_name().unwrap().to_string_lossy());
+            }
+            std::fs::rename(dir.join(&p.file), &target)?;
+        }
+        Ok(format!(
+            "{state} plugin '{plugin}'.{}",
+            if inst.proc().is_some() { " The instance is running: the change takes effect after a restart." } else { "" }
+        ))
     }
 
     fn jars_of_plugin(&self, inst: &str, plugin: &str) -> Vec<PathBuf> {
@@ -101,7 +181,13 @@ impl Manager {
         let dir = self.plugin_backup_dir(inst, plugin);
         std::fs::create_dir_all(&dir)?;
         let file = jar.file_name().context("bad jar")?.to_string_lossy().into_owned();
-        let dest = dir.join(format!("{}__{file}", util::stamp()));
+        let file = jar_name(&file).map_or(file.as_str(), |(n, _)| n);
+        let stamp = util::stamp();
+        // Never over another backup of the same moment; '~' sorts after the plain name.
+        let dest = (1u32..)
+            .map(|n| dir.join(if n == 1 { format!("{stamp}__{file}") } else { format!("{stamp}~{n}__{file}") }))
+            .find(|p| !p.exists())
+            .context("no free backup name")?;
         std::fs::rename(jar, &dest).or_else(|_| {
             std::fs::copy(jar, &dest)?;
             std::fs::remove_file(jar)
@@ -204,17 +290,19 @@ impl Manager {
         let filename = sanitize_jar_filename(&up.filename)?;
         let pdir = self.plugins_dir(&inst.name);
         std::fs::create_dir_all(&pdir)?;
-        let target = pdir.join(&filename);
+        let old = self.jars_of_plugin(&inst.name, &info.name);
+        let disabled = all_disabled(&old);
+        let target = pdir.join(if disabled { format!("{filename}{DISABLED}") } else { filename.clone() });
         if target.exists()
             && let Ok(other) = jarinfo::plugin_info_for(&target, proxy)
             && !other.name.eq_ignore_ascii_case(&info.name)
         {
             bail!(
-                "plugins/{filename} already exists and belongs to a different plugin ('{}')",
+                "plugins/{} already exists and belongs to a different plugin ('{}')",
+                target.file_name().unwrap().to_string_lossy(),
                 other.name
             );
         }
-        let old = self.jars_of_plugin(&inst.name, &info.name);
         let mut backups = Vec::new();
         let mut replaced = Vec::new();
         for j in &old {
@@ -226,6 +314,9 @@ impl Manager {
         std::fs::rename(&tmp, &target)?;
 
         let mut note = String::new();
+        if disabled {
+            note.push_str("The plugin was disabled and stays disabled. ");
+        }
         if !backups.is_empty() {
             note.push_str("Previous version kept as backup; use plugin_rollback to restore it. ");
         }
@@ -233,7 +324,7 @@ impl Manager {
         Ok(DeployReport {
             plugin: info.name,
             version: info.version,
-            file: filename,
+            file: target.file_name().unwrap().to_string_lossy().into_owned(),
             replaced,
             backups,
             stop,
@@ -283,12 +374,14 @@ impl Manager {
 
         // Current version becomes a backup too, so a rollback can itself be undone.
         let current = self.jars_of_plugin(&inst.name, plugin);
+        let disabled = all_disabled(&current);
         let mut replaced = Vec::new();
         let mut new_backups = Vec::new();
         for j in &current {
             replaced.push(j.file_name().unwrap().to_string_lossy().into_owned());
             new_backups.push(self.backup_jar(&inst.name, plugin, j)?);
         }
+        let filename = if disabled { format!("{filename}{DISABLED}") } else { filename };
         let target = self.plugins_dir(&inst.name).join(&filename);
         std::fs::rename(&src, &target).or_else(|_| {
             std::fs::copy(&src, &target)?;
@@ -324,5 +417,51 @@ mod tests {
         let bad = "[10:00:01 INFO]: [LuckPerms] Enabling LuckPerms v5.4\n[10:00:02 ERROR]: Error occurred while enabling LuckPerms v5.4 (Is it up to date?)\njava.lang.X\n";
         assert!(!Manager::check_loaded(bad, "LuckPerms").loaded);
         assert!(!Manager::check_loaded("[10:00:00 INFO]: Done", "LuckPerms").loaded);
+    }
+
+    fn plugin_jar(path: &Path, name: &str, version: &str) {
+        use std::io::Write;
+        let mut z = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        z.start_file("plugin.yml", zip::write::SimpleFileOptions::default()).unwrap();
+        write!(z, "name: {name}\nversion: '{version}'\nmain: a.B\n").unwrap();
+        z.finish().unwrap();
+    }
+
+    #[tokio::test]
+    async fn disabled_plugins_stay_disabled_through_update_and_rollback() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mgr = crate::instance::tests::test_mgr(tmp.path());
+        let dir = mgr.dir("lobby");
+        std::fs::create_dir_all(dir.join("plugins")).unwrap();
+        crate::instance::tests::fake_paper(&dir.join("server.jar"), "1.21.4");
+        mgr.adopt("lobby", None, "2G", Some("25")).await.unwrap();
+        let inst = mgr.get("lobby").unwrap();
+        plugin_jar(&dir.join("plugins/A-1.jar"), "A", "1");
+        let list = || mgr.installed_plugins("lobby").into_iter().map(|p| (p.file, p.disabled)).collect::<Vec<_>>();
+
+        let id = mgr.plugin_identity("lobby", "A-1.jar").unwrap();
+        assert_eq!(id.sha512.len(), 128);
+        mgr.plugin_set_enabled(&inst, "a", false).unwrap();
+        assert_eq!(list(), [("A-1.jar.disabled".to_string(), true)]);
+        assert_eq!(mgr.plugin_identity("lobby", "A-1.jar.disabled").unwrap().sha512, id.sha512);
+        assert!(mgr.plugin_set_enabled(&inst, "A", false).unwrap().contains("already"));
+
+        mgr.plugin_remove(&inst, "A").unwrap();
+        assert!(list().is_empty());
+        let backups = mgr.plugin_backups("lobby", "A");
+        assert!(backups.len() == 1 && backups[0].ends_with("__A-1.jar"), "{backups:?}");
+        plugin_jar(&dir.join("plugins/A-2.jar.disabled"), "A", "2");
+        mgr.plugin_rollback(&inst, "A", false).await.unwrap();
+        assert_eq!(list(), [("A-1.jar.disabled".to_string(), true)]);
+
+        // Enabling refuses to pick between two jars, or to replace a file.
+        plugin_jar(&dir.join("plugins/A-3.jar"), "A", "3");
+        assert!(mgr.plugin_set_enabled(&inst, "A", true).is_err());
+        std::fs::remove_file(dir.join("plugins/A-3.jar")).unwrap();
+        plugin_jar(&dir.join("plugins/A-1.jar"), "Other", "1");
+        assert!(mgr.plugin_set_enabled(&inst, "A", true).is_err());
+        std::fs::remove_file(dir.join("plugins/A-1.jar")).unwrap();
+        mgr.plugin_set_enabled(&inst, "A", true).unwrap();
+        assert_eq!(list(), [("A-1.jar".to_string(), false)]);
     }
 }

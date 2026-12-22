@@ -286,6 +286,8 @@ pub struct Manager {
     status_cache: Mutex<HashMap<String, (Instant, Option<u32>)>>,
     /// Core jar platform and version by path, re-read when the file's size or mtime changes.
     jar_cache: Mutex<HashMap<PathBuf, (JarStamp, Option<jarinfo::ServerJar>)>>,
+    /// SHA-512 of installed plugin jars by path, with the size and mtime it was made from.
+    plugin_hashes: Mutex<HashMap<PathBuf, (JarStamp, String)>>,
 }
 
 /// How long a player count is reused; the GUI polls every few seconds.
@@ -325,6 +327,7 @@ impl Manager {
             registry_lock: tokio::sync::Mutex::new(()),
             status_cache: Mutex::new(HashMap::new()),
             jar_cache: Mutex::new(HashMap::new()),
+            plugin_hashes: Mutex::new(HashMap::new()),
         };
         mgr.rescan();
         Ok(Arc::new(mgr))

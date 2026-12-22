@@ -222,6 +222,14 @@ pub struct PluginArg {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct PluginEnableArg {
+    pub name: String,
+    /// Plugin name as in plugin.yml.
+    pub plugin: String,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct RollbackArg {
     pub name: String,
     /// Plugin name as in plugin.yml.
@@ -651,7 +659,7 @@ impl AlignRpc {
         .await
     }
 
-    #[tool(description = "List installed plugins of an instance and the stored backups of previous versions.")]
+    #[tool(description = "List installed plugins of an instance (disabled ones included) with the SHA-512 and size of each jar, and the stored backups of previous versions.")]
     async fn plugin_list(
         &self,
         Extension(parts): Extension<Parts>,
@@ -664,7 +672,19 @@ impl AlignRpc {
                 .iter()
                 .map(|p| json!({"plugin": p.name, "backups": self.mgr.plugin_backups(&inst.name, &p.name)}))
                 .collect();
-            js(&json!({"installed": plugins, "backups": backups}))
+            let installed: Vec<Value> = plugins
+                .iter()
+                .map(|p| {
+                    let mut v = json!(p);
+                    // A jar replaced this moment has no identity until the next read.
+                    if let Ok(id) = self.mgr.plugin_identity(&inst.name, &p.file) {
+                        v["sha512"] = json!(id.sha512);
+                        v["size"] = json!(id.size);
+                    }
+                    v
+                })
+                .collect();
+            js(&json!({"installed": installed, "backups": backups}))
         })
         .await
     }
@@ -699,6 +719,22 @@ impl AlignRpc {
         self.run_locked(&parts, "plugin_remove", &a.name, json!({"plugin": a.plugin}), async |inst| {
             self.mgr.plugin_remove(&inst, &a.plugin)
         })
+        .await
+    }
+
+    #[tool(description = "Enable or disable a plugin without removing it: its jar in plugins/ is renamed to <name>.jar.disabled and back. Takes effect on the next start. Updating a disabled plugin keeps it disabled.")]
+    async fn plugin_set_enabled(
+        &self,
+        Extension(parts): Extension<Parts>,
+        Parameters(a): Parameters<PluginEnableArg>,
+    ) -> Result<String, String> {
+        self.run_locked(
+            &parts,
+            "plugin_set_enabled",
+            &a.name,
+            json!({"plugin": a.plugin, "enabled": a.enabled}),
+            async |inst| self.mgr.plugin_set_enabled(&inst, &a.plugin, a.enabled),
+        )
         .await
     }
 

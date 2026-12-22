@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-22 | Base commit: `0b8c010`
+> Last modified: 2026-12-23 | Base commit: `9e94011`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -57,7 +57,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `mcp.rs` | Tool definitions (`AlignRpc`) and the audit wrapper |
 | `instance/mod.rs` | Instance registry, create/adopt/update/delete, start/stop, console |
 | `instance/process.rs` | Child process, output capture, ready and exit detection |
-| `instance/{files,properties,plugins,world,download,stats}.rs` | File tools, typed server.properties, plugin deploy/rollback, world reset, staged downloads, /proc usage |
+| `instance/{files,properties,plugins,world,download,stats}.rs` | File tools, typed server.properties, plugin deploy/rollback and enable/disable (`.jar.disabled`), world reset, staged downloads, /proc usage |
 | `slp.rs` | Server List Ping (player count) |
 | `fill.rs`, `java.rs` | PaperMC downloads; Adoptium Java downloads (SHA-256 and GPG checked) |
 | `store.rs`, `upload.rs` | Core jar store, upload and download staging |

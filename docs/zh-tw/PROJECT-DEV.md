@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`0b8c010`
+> 最後修改：2026-12-23 ｜ 基於 commit：`9e94011`
 
 [English](../PROJECT-DEV.md)
 
@@ -58,7 +58,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `mcp.rs` | 工具定義（`AlignRpc`）與稽核包裝 |
 | `instance/mod.rs` | 實例登記、建立、匯入、修改、刪除、開關機、主控台 |
 | `instance/process.rs` | 子行程、輸出擷取、開機完成與結束偵測 |
-| `instance/{files,properties,plugins,world,download,stats}.rs` | 檔案工具、server.properties 型別檢查、插件部署與回復、世界重置、下載暫存、/proc 資源用量 |
+| `instance/{files,properties,plugins,world,download,stats}.rs` | 檔案工具、server.properties 型別檢查、插件部署與回復、啟用與停用（`.jar.disabled`）、世界重置、下載暫存、/proc 資源用量 |
 | `slp.rs` | Server List Ping（線上人數） |
 | `fill.rs`、`java.rs` | 從 PaperMC 下載核心；從 Adoptium 下載 Java（檢查 SHA-256 與 GPG） |
 | `store.rs`、`upload.rs` | 核心 jar 存放區、上傳與下載暫存 |

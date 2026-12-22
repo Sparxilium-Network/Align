@@ -8,6 +8,7 @@
 | `decisions/gui-skins.md` | GUI 兩種風格、自製元件的理由與注意事項 | gui, skin, theme, slint, widgets |
 | `decisions/gui-structure.md` | GUI 程式依職責與分頁拆檔、狀態分組、畫面更新順序與驗證結果 | gui, structure, state, worker, refactor |
 | `decisions/app-icon.md` | 改用字母 A 圖示的理由、向量原稿與小尺寸處理 | icon, logo, svg, ico |
+| `decisions/plugin-market.md` | 插件的 SHA-512 與啟用停用 | plugin, sha512, disable |
 | `decisions/world-reset.md` | 部分重置只刪區塊、保留種子與玩家資料，終界龍戰鬥重設 | world, reset, seed, legacy, dragon, nbt |
 | `verification/data-loss-fixes.md` | 匯入、setup.sh、世界重置、設定檔編碼修正的驗證結果與未測項目 | import, reset, encoding, verification |
 | `verification/gui-skins.md` | GUI 風格的截圖與互動測試結果、未測項目 | gui, skin, capture, verification |
