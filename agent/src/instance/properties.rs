@@ -311,8 +311,7 @@ pub struct RestartReport {
 impl Manager {
     pub fn properties_get(&self, inst: &Arc<Instance>, mask_secrets: bool) -> Result<Value> {
         Self::require_server(inst, "server.properties")?;
-        let text = std::fs::read_to_string(self.dir(&inst.name).join("server.properties"))
-            .unwrap_or_default();
+        let text = props::PropsFile::read(&self.dir(&inst.name).join("server.properties"))?.text;
         let current: Vec<(String, String)> = props::parse(&text);
         // Values go through the same masking as file_read (secrets, URL credentials).
         let shown = |k: &str, v: &str| -> String {
@@ -390,12 +389,13 @@ impl Manager {
         }
 
         let path = self.dir(&inst.name).join("server.properties");
-        let old_text = std::fs::read_to_string(&path).unwrap_or_default();
+        let file = props::PropsFile::read(&path)?;
+        let old_text = &file.text;
         let mut changed = vec![];
         let mut unchanged = vec![];
         let mut kv: Vec<(&str, String)> = vec![];
         for (sp, new) in &wanted {
-            let old = props::get(&old_text, sp.key).map(|v| unescape(&v));
+            let old = props::get(old_text, sp.key).map(|v| unescape(&v));
             if old.as_deref() == Some(new.as_str()) {
                 unchanged.push(sp.key.to_string());
                 continue;
@@ -413,7 +413,7 @@ impl Manager {
         let mut backup = None;
         if !changed.is_empty() {
             backup = self.backup_file(inst, "server.properties", &path)?;
-            util::write_atomic(&path, props::set_many(&old_text, &kv).as_bytes())?;
+            util::write_atomic(&path, &file.encode(&props::set_many(old_text, &kv)))?;
         }
         if changed.iter().any(|c| c.effect == Effect::NewWorld) {
             notes.push(

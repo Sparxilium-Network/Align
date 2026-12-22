@@ -528,7 +528,7 @@ impl Manager {
         let dir = self.dir(&m.name);
         match m.kind {
             Kind::Server => {
-                let text = std::fs::read_to_string(dir.join("server.properties")).ok();
+                let text = props::PropsFile::read(&dir.join("server.properties")).ok().map(|f| f.text);
                 let get = |k: &str| text.as_deref().and_then(|t| props::get(t, k)).map(|v| v.trim().to_string());
                 let port = get("server-port").and_then(|p| p.parse().ok()).unwrap_or(25565);
                 let ip = get("server-ip").filter(|i| !i.is_empty() && i != "0.0.0.0").unwrap_or_else(|| "127.0.0.1".into());
@@ -1076,7 +1076,7 @@ impl Manager {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     #[test]
@@ -1089,7 +1089,7 @@ mod tests {
         assert!(normalize_memory("-Xmx2G").is_err());
     }
 
-    fn test_mgr(dir: &std::path::Path) -> Arc<Manager> {
+    pub(super) fn test_mgr(dir: &std::path::Path) -> Arc<Manager> {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let cfg = Config {
             data_dir: dir.to_path_buf(),
@@ -1108,7 +1108,7 @@ mod tests {
     }
 
     /// A jar that jarinfo reads as Paper <version>.
-    fn fake_paper(path: &std::path::Path, version: &str) {
+    pub(super) fn fake_paper(path: &std::path::Path, version: &str) {
         use std::io::Write;
         let mut z = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
         let o = zip::write::SimpleFileOptions::default();

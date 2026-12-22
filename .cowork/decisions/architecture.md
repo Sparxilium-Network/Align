@@ -24,3 +24,8 @@
 
 ## 已確認
 - User-Agent 為 `Align/<ver> (https://github.com/Sparxilium-Network/Align)`，使用者已確認 repo 網址。
+
+## 2026-12-22：非 UTF-8 的 server.properties
+- 原問題：讀取失敗會被當成空檔，寫回後其他設定全部消失。
+- 改為比照 Minecraft：不是 UTF-8 就以 ISO-8859-1 逐位元組讀取，寫回時沒改到的位元組完全不變；其他讀取錯誤直接回報，不寫入。
+- 通用檔案編輯器仍只接受 UTF-8，會拒絕開啟，不會改壞檔案。
