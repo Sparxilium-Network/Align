@@ -3,7 +3,7 @@
 //! "emphatically does not recommend" unstable builds); every download is checked against the
 //! size and SHA-256 that Fill reports.
 
-use std::{path::Path, time::Duration};
+use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -130,12 +130,7 @@ pub fn default_name(b: &Build) -> String {
 
 impl Fill {
     pub fn new() -> Result<Self> {
-        let http = reqwest::Client::builder()
-            .user_agent(crate::util::USER_AGENT)
-            .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(600))
-            .https_only(true)
-            .build()?;
+        let http = crate::util::http_client()?;
         Ok(Self { http })
     }
 

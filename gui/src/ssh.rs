@@ -213,13 +213,12 @@ impl Client {
     pub async fn connect(o: ConnectOptions) -> Result<Self, ConnectError> {
         let observed = Arc::new(Mutex::new(None));
         let handler = Handler { expected: o.known_fingerprint.clone(), observed: observed.clone() };
-        let config = Arc::new(client::Config {
-            preferred: preferred(),
-            inactivity_timeout: Some(Duration::from_secs(300)),
-            keepalive_interval: Some(Duration::from_secs(30)),
-            nodelay: true,
-            ..Default::default()
-        });
+        let mut config = client::Config::default();
+        config.preferred = preferred();
+        config.inactivity_timeout = Some(Duration::from_secs(300));
+        config.keepalive_interval = Some(Duration::from_secs(30));
+        config.nodelay = true;
+        let config = Arc::new(config);
         let connected = tokio::time::timeout(CONNECT_TIMEOUT, client::connect(config, (o.host.as_str(), o.port), handler))
             .await
             .map_err(|_| ConnectError::Timeout)?;

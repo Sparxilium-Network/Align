@@ -10,7 +10,7 @@ publish = false
 rmcp = { version = "3.11", features = ["server", "macros", "transport-async-rw"] }
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["io"] }
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 schemars = "1"
@@ -19,21 +19,23 @@ anyhow = "1"
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-sha2 = "0.10"
+sha2 = "0.11"
 hex = "0.4"
-rand = "0.9"
+rand = "0.10"
 regex = "1"
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 serde_yaml_ng = "0.10"
-toml_edit = "0.22"
+toml_edit = "0.25"
 futures = "0.3"
 http = "1"
-# SSH entry for the GUI; ring (no aws-lc build).
-russh = { version = "0.65", default-features = false, features = ["ring"] }
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider", "json"] }
-pgp = "0.22.0"
+# SSH entry for the GUI. Only the algorithms it offers are built in: no RSA, SHA-1 or classic DH.
+russh = { version = "0.67", default-features = false, features = ["ring", "kex-mlkem", "cipher-aes-gcm", "key-ecdsa"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "query"] }
+# Mozilla's root certificates, so downloads do not depend on the ones in the container.
+webpki-root-certs = "1"
+pgp = "0.23.1"
 flate2 = "1.1.11"
 tar = "0.4.46"
 

@@ -7,7 +7,6 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
-use sha2::Digest;
 
 use super::{BootReport, Instance, Manager, StopReport};
 use crate::{jars::{jarinfo, store::sanitize_jar_filename}, text::logs, util};
@@ -147,9 +146,7 @@ impl Manager {
         {
             return Ok(JarIdentity { sha512: sha512.clone(), size: md.len() });
         }
-        let mut h = sha2::Sha512::new();
-        std::io::copy(&mut std::fs::File::open(&path)?, &mut h)?;
-        let sha512 = hex::encode(h.finalize());
+        let (sha512, _) = crate::util::hash_file::<sha2::Sha512>(&path)?;
         let mut cache = self.plugin_hashes.lock().unwrap();
         cache.retain(|p, _| p.exists());
         cache.insert(path, (stamp, sha512.clone()));

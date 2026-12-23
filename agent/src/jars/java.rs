@@ -8,7 +8,6 @@
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    time::Duration,
 };
 
 use anyhow::{Context, Result, bail};
@@ -132,12 +131,7 @@ pub fn downloadable(label: &str) -> Option<u32> {
 
 impl Javas {
     pub fn new(builtin: BTreeMap<String, PathBuf>, dir: PathBuf) -> Result<Self> {
-        let http = reqwest::Client::builder()
-            .user_agent(crate::util::USER_AGENT)
-            .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(600))
-            .https_only(true)
-            .build()?;
+        let http = crate::util::http_client()?;
         let me = Self { builtin, dir, http, installing: tokio::sync::Mutex::new(()) };
         me.clean_partial();
         Ok(me)
@@ -425,7 +419,7 @@ mod tests {
 
     #[test]
     fn labels_and_paths() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let d = std::env::temp_dir().join(format!("align-java-{}", uuid::Uuid::new_v4().simple()));
         let j = Javas::new([("25".to_string(), PathBuf::from("/opt/java/bin/java"))].into(), d.clone()).unwrap();
         assert_eq!(j.labels(), ["8", "11", "17", "21", "25"]);

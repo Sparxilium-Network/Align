@@ -4,6 +4,7 @@ use std::{
     io::Write,
     path::Path,
     sync::LazyLock,
+    time::Duration,
 };
 
 use anyhow::{Context, Result, bail};
@@ -93,6 +94,38 @@ pub fn now_rfc3339() -> String {
 /// Timestamp usable in file names.
 pub fn stamp() -> String {
     chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ").to_string()
+}
+
+/// Client for the download sites: HTTPS only, checked against Mozilla's root certificates.
+pub fn http_client() -> Result<reqwest::Client> {
+    let roots = webpki_root_certs::TLS_SERVER_ROOT_CERTS
+        .iter()
+        .map(|c| reqwest::Certificate::from_der(c))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .connect_timeout(Duration::from_secs(15))
+        .timeout(Duration::from_secs(600))
+        .https_only(true)
+        .tls_certs_only(roots)
+        .build()?)
+}
+
+/// Hash of a file (hex) and its size.
+pub fn hash_file<D: sha2::Digest>(path: &Path) -> Result<(String, u64)> {
+    use std::io::Read;
+    let mut f = std::fs::File::open(path)?;
+    let mut h = D::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut size = 0;
+    loop {
+        let n = f.read(&mut buf)?;
+        if n == 0 {
+            return Ok((hex::encode(h.finalize()), size));
+        }
+        h.update(&buf[..n]);
+        size += n as u64;
+    }
 }
 
 pub fn sha256_hex(data: &[u8]) -> String {

@@ -14,7 +14,7 @@ publish = false
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia", "accessibility", "unstable-winit-030"] }
 # MCP over the agent's `align-rpc` SSH subsystem (public-key login, no HTTPS).
 rmcp = { version = "3.11", default-features = false, features = ["client", "transport-async-rw"] }
-russh = { version = "0.65", default-features = false, features = ["ring"] }
+russh = { version = "0.67", default-features = false, features = ["ring", "kex-mlkem", "cipher-aes-gcm", "key-ecdsa", "key-encryption"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "fs"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

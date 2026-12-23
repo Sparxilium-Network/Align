@@ -15,7 +15,6 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use super::{Instance, Manager};
 use crate::{fsguard, text::mask, util};
@@ -307,16 +306,14 @@ impl Manager {
             }
         };
 
-        let mut h = Sha256::new();
-        let mut f = std::fs::File::open(&tmp)?;
-        let size = std::io::copy(&mut f, &mut h)?;
+        let (sha256, size) = crate::util::hash_file::<sha2::Sha256>(&tmp)?;
         let meta = DownloadMeta {
             download_id: id.clone(),
             filename: filename.clone(),
             kind,
             instance: inst.name.clone(),
             size,
-            sha256: hex::encode(h.finalize()),
+            sha256,
             files: contents.len(),
             created_by: agent.to_string(),
             created_at: util::now_rfc3339(),

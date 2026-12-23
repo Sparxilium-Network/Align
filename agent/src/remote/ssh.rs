@@ -25,7 +25,7 @@ use std::{
 
 use anyhow::{Context, Result, bail};
 use http::request::Parts;
-use rand::RngCore;
+use rand::Rng;
 use rmcp::{
     ErrorData as McpError, RoleServer, ServerHandler, ServiceExt,
     model::{CallToolRequestParams, CallToolResponse, ListToolsResult, PaginatedRequestParams, ServerConfig},
@@ -200,18 +200,17 @@ impl SshService {
         }
         let host_key = load_or_create_host_key(&self.host_key_file)?;
         let fp = fingerprint(host_key.public_key());
-        let config = Arc::new(server::Config {
-            methods: (&[MethodKind::PublicKey][..]).into(),
-            keys: vec![host_key],
-            preferred: preferred(),
-            auth_rejection_time: Duration::from_secs(1),
-            auth_rejection_time_initial: Some(Duration::from_millis(50)),
-            max_auth_attempts: 3,
-            inactivity_timeout: Some(Duration::from_secs(900)),
-            keepalive_interval: Some(Duration::from_secs(60)),
-            nodelay: true,
-            ..Default::default()
-        });
+        let mut config = server::Config::default();
+        config.methods = (&[MethodKind::PublicKey][..]).into();
+        config.keys = vec![host_key];
+        config.preferred = preferred();
+        config.auth_rejection_time = Duration::from_secs(1);
+        config.auth_rejection_time_initial = Some(Duration::from_millis(50));
+        config.max_auth_attempts = 3;
+        config.inactivity_timeout = Some(Duration::from_secs(900));
+        config.keepalive_interval = Some(Duration::from_secs(60));
+        config.nodelay = true;
+        let config = Arc::new(config);
         let listener = TcpListener::bind(self.listen)
             .await
             .with_context(|| format!("SSH: cannot listen on {}", self.listen))?;
@@ -667,7 +666,7 @@ mod tests {
     /// A config like the one setup.sh produces, rooted in `dir`.
     fn test_config(dir: &Path) -> crate::config::Config {
         // The PaperMC client (reqwest) needs a process-wide rustls provider, as in main.
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         crate::config::Config {
             data_dir: dir.to_path_buf(),
             ssh_listen: "127.0.0.1:0".parse().unwrap(),
@@ -698,10 +697,9 @@ mod tests {
     }
 
     fn client_config(kex: &'static [kex::Name]) -> Arc<russh::client::Config> {
-        Arc::new(russh::client::Config {
-            preferred: Preferred { kex: Cow::Borrowed(kex), ..Preferred::DEFAULT },
-            ..Default::default()
-        })
+        let mut c = russh::client::Config::default();
+        c.preferred = Preferred { kex: Cow::Borrowed(kex), ..Preferred::DEFAULT };
+        Arc::new(c)
     }
 
     async fn start(dir: &Path, admin_line: &str) -> (SocketAddr, Arc<Audit>) {

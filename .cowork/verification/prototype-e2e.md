@@ -24,7 +24,7 @@
 
 ## 待測
 - 數百 GB 且檔案數很多的伺服器（rename 是瞬間，但 chown、連結檢查與執行中偵測會隨檔案數增加）。`--allow-copy` 已在容器中測過，見 `data-loss-fixes.md`，尚未在真實主機上使用。
-- 正版帳號的玩家連線、玩家在後端間切換、代理與後端在不同主機、Folia、主機重新開機後的自動啟動（升級 agent 後的自動啟動已測過，見 `review-fixes.md`）。
+- 玩家在後端間切換（兩台測試後端版本不同，同一個用戶端進不去）、代理與後端在不同主機、Folia、主機重新開機後的自動啟動（升級 agent 後的自動啟動已測過，見 `review-fixes.md`）。
 
 ## 軟體類型顯示（2026-12-22）
 - agent 新增 software 與 software_version 欄位（讀核心 jar，依檔案大小與修改時間快取），GUI 顯示 Paper／Folia／Velocity 標籤與版本。
@@ -33,4 +33,5 @@
 - Velocity 4.4.1 下載、建立並寫入 bind 埠、1.3 秒開機；接上 Paper 1.21.4 與 1.21.11 兩台後端，modern forwarding。
 - 用自寫的最小客戶端（協定 769，離線模式）經代理登入，成功進入 1.21.4 後端；後端記到玩家的真實 IP，GUI 所用的人數（代理與後端）都是 1。
 - 不經代理直連後端會被拒絕（This server requires you to connect with Velocity）。
-- 測試期間代理曾設 online-mode=false，測完已改回 true。兩台測試後端的 paper-global.yml 仍是 online-mode: false，正版玩家要連線前需改為 true。
+- 測試期間代理曾設 online-mode=false，測完已改回 true。兩台測試後端的 paper-global.yml 當時是 online-mode: false。
+- 2026-12-24 改為 true 後，以正版帳號經代理（online-mode=true）登入 1.21.4 後端成功，後端記到正版 UUID，代理與後端的人數都是 1。
