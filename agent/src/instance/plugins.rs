@@ -20,6 +20,7 @@ pub struct InstalledPlugin {
     /// The jar is kept in plugins/ as `<name>.jar.disabled`, which the server ignores.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub disabled: bool,
+    pub about: jarinfo::About,
 }
 
 /// Added to a jar's file name to keep the server from loading it.
@@ -106,12 +107,14 @@ impl Manager {
                     version: i.version,
                     file,
                     disabled,
+                    about: i.about,
                 }),
                 Err(_) => out.push(InstalledPlugin {
                     name: format!("(unknown: {file})"),
                     version: None,
                     file,
                     disabled,
+                    about: Default::default(),
                 }),
             }
         }

@@ -58,6 +58,7 @@ pub async fn run(mut rx: mpsc::UnboundedReceiver<Cmd>, ui: Weak<AppWindow>) {
             }
             _ = tick.tick() => refresh(&mut st, true).await,
         }
+        market::load_projects(&mut st, &ev_tx);
         push_ui(&mut st, &ui);
     }
 }

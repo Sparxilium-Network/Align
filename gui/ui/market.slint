@@ -87,27 +87,32 @@ export global MarketState {
     // SHA-512 of the installed file ("" = all)
     callback review-updates(string);
     callback identify();
+    // details of the installed file with this SHA-512 are being shown
+    callback details(string);
     callback set-enabled(string, bool);
     // "zip" | "script"
     callback export(string);
 }
 
-component Picture inherits Rectangle {
-    in property <MarketRow> project;
+export component Picture inherits Rectangle {
+    // shown when there is no picture
+    in property <string> letter;
+    in property <image> picture;
+    in property <bool> has-picture;
     in property <length> size: 40px;
     width: root.size;
     height: root.size;
     border-radius: Theme.small-radius;
-    background: root.project.has-picture ? transparent : Theme.selected;
+    background: root.has-picture ? transparent : Theme.selected;
     clip: true;
-    if root.project.has-picture: Image {
+    if root.has-picture: Image {
         width: 100%;
         height: 100%;
-        source: root.project.picture;
+        source: root.picture;
         image-fit: contain;
     }
-    if !root.project.has-picture: Text {
-        text: root.project.letter;
+    if !root.has-picture: Text {
+        text: root.letter;
         font-size: root.size * 0.45;
         font-weight: 700;
         color: Theme.muted;
@@ -242,7 +247,7 @@ export component MarketDialog inherits Rectangle {
                             HorizontalLayout {
                                 padding: 8px;
                                 spacing: 10px;
-                                VerticalLayout { alignment: center; Picture { project: r; } }
+                                VerticalLayout { alignment: center; Picture { letter: r.letter; picture: r.picture; has-picture: r.has-picture; } }
                                 VerticalLayout {
                                     alignment: center;
                                     spacing: 2px;
@@ -279,7 +284,7 @@ export component MarketDialog inherits Rectangle {
                         property <MarketRow> shown: MarketState.rows[MarketState.selected];
                         HorizontalLayout {
                             spacing: 10px;
-                            Picture { project: shown; size: 56px; }
+                            Picture { letter: shown.letter; picture: shown.picture; has-picture: shown.has-picture; size: 56px; }
                             VerticalLayout {
                                 alignment: center;
                                 horizontal-stretch: 1;

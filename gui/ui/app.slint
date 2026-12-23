@@ -11,9 +11,11 @@ export { Theme, WindowCtl, T, Pending }
 export { SettingsState, CoreJarRow, SourceRow } from "settings.slint";
 import { SettingsPage, SettingsState } from "settings.slint";
 export { MarketState, MarketRow, CartRow, PlanRow } from "market.slint";
+export { PluginRow } from "plugin_details.slint";
 export { UploadState, ReplaceRow } from "upload.slint";
 import { ReplaceDialog } from "upload.slint";
-import { MarketState, MarketDialog, PlanDialog, ExportDialog } from "market.slint";
+import { MarketState, MarketDialog, PlanDialog, ExportDialog, Picture } from "market.slint";
+import { PluginRow, PluginDialog } from "plugin_details.slint";
 
 export struct InstRow {
     // "<source id>/<name>"; a source header row has the source id
@@ -41,19 +43,6 @@ export struct InstRow {
 export struct Fact {
     key: string,
     value: string,
-}
-
-export struct PluginRow {
-    name: string,
-    version: string,
-    file: string,
-    // stored previous versions (rollback possible when > 0)
-    backups: int,
-    enabled: bool,
-    // site it came from ("" = unknown), newer version there ("" = none or not checked)
-    origin: string,
-    update: string,
-    sha512: string,
 }
 
 export struct PropRow {
@@ -295,6 +284,8 @@ export component AppWindow inherits Window {
     in property <string> d-software-version;
     in property <[PluginRow]> plugins;
     in property <bool> plugin-busy;
+    // row shown in the plugin dialog
+    property <int> plugin-shown;
     in property <bool> action-running;
     in-out property <bool> follow-log: true;
     in property <string> message;
@@ -797,10 +788,19 @@ export component AppWindow inherits Window {
                                 sv3 := ListView {
                                     vertical-scrollbar-policy: always-off;
                                     vertical-stretch: 1;
-                                    for p in root.plugins: Rectangle {
+                                    for p[i] in root.plugins: Rectangle {
                                         property <string> pending: Pending.change("plugin", p.name);
                                         background: self.pending != "" ? Theme.warn.transparentize(86%) : transparent;
                                         if pending != "": Rectangle { x: 0; width: 3px; background: Theme.warn; }
+                                        // Under the buttons: a click anywhere else on the row opens the details.
+                                        open-ta := TouchArea {
+                                            mouse-cursor: pointer;
+                                            clicked => {
+                                                root.plugin-shown = i;
+                                                MarketState.details(p.sha512);
+                                                root.open-dialog("plugin");
+                                            }
+                                        }
                                         HorizontalLayout {
                                             padding: 4px;
                                             spacing: 6px;
@@ -810,12 +810,16 @@ export component AppWindow inherits Window {
                                             }
                                             VerticalLayout {
                                                 alignment: center;
+                                                Picture { size: 34px; letter: p.letter; picture: p.picture; has-picture: p.has-picture; opacity: p.enabled || pending != "" ? 1 : 0.55; }
+                                            }
+                                            VerticalLayout {
+                                                alignment: center;
                                                 horizontal-stretch: 1;
                                                 min-width: 80px;
                                                 opacity: p.enabled || pending != "" ? 1 : 0.55;
                                                 HorizontalLayout {
                                                     spacing: 6px;
-                                                    Text { text: p.enabled ? p.name : T.format("plugins.disabled", ["plugin", p.name]); font-weight: 700; overflow: elide; vertical-alignment: center; }
+                                                    Text { text: p.enabled ? p.name : T.format("plugins.disabled", ["plugin", p.name]); font-weight: 700; overflow: elide; vertical-alignment: center; color: open-ta.has-hover ? Theme.primary : Palette.foreground; }
                                                     if pending != "": PendingChip {
                                                         text: pending == "added" ? T.get("pending.plugin_added") : pending == "disabled" ? T.get("pending.plugin_disabled") : T.get("pending.plugin_changed");
                                                     }
@@ -1282,6 +1286,22 @@ export component AppWindow inherits Window {
         go => {
             root.dialog = "";
             MarketState.apply();
+        }
+    }
+    if root.dialog == "plugin": PluginDialog {
+        plugin: root.plugins[root.plugin-shown];
+        busy: root.plugin-busy || MarketState.busy;
+        close => { root.dialog = ""; }
+        config => {
+            root.dialog = "";
+            root.files-dir = "plugins/" + self.plugin.name;
+            root.detail-tab = 3;
+            root.load-files();
+        }
+        update => {
+            root.dialog = "";
+            MarketState.back = "";
+            MarketState.review-updates(self.plugin.sha512);
         }
     }
     if root.dialog == "replace": ReplaceDialog { close => { root.dialog = ""; } }

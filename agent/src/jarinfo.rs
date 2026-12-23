@@ -12,6 +12,89 @@ pub struct PluginInfo {
     pub version: Option<String>,
     /// `paper-plugin.yml`, `plugin.yml`, `bungee.yml` or `velocity-plugin.json`
     pub descriptor: String,
+    pub about: About,
+}
+
+/// What the descriptor tells people about the plugin. Written by the plugin's author, so
+/// lengths are limited; empty when not given.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct About {
+    pub description: String,
+    pub authors: Vec<String>,
+    pub website: String,
+    pub api_version: String,
+    pub depends: Vec<String>,
+    pub soft_depends: Vec<String>,
+}
+
+const TEXT_MAX: usize = 1000;
+const NAME_MAX: usize = 100;
+const LIST_MAX: usize = 50;
+
+fn cut(s: &str, max: usize) -> String {
+    s.trim().chars().take(max).collect()
+}
+
+/// A text or a list of texts, under the first of `keys` that is there.
+fn names(v: &serde_json::Value, keys: &[&str]) -> Vec<String> {
+    use serde_json::Value;
+    let one = |x: &Value| x.as_str().map(|s| cut(s, NAME_MAX)).filter(|s| !s.is_empty());
+    match keys.iter().find_map(|k| v.get(k)) {
+        Some(Value::Array(a)) => a.iter().filter_map(one).take(LIST_MAX).collect(),
+        Some(x) => one(x).into_iter().collect(),
+        None => Vec::new(),
+    }
+}
+
+fn about_paper(v: &serde_yaml_ng::Value, source: &str) -> About {
+    // A descriptor that JSON cannot hold (such as a map with odd keys) has no details.
+    let v = serde_json::to_value(v).unwrap_or_default();
+    let text = |k: &str, max| v[k].as_str().map(|s| cut(s, max)).unwrap_or_default();
+    let mut authors = names(&v, &["author"]);
+    for a in names(&v, &["authors"]) {
+        if !authors.contains(&a) {
+            authors.push(a);
+        }
+    }
+    let mut depends = names(&v, &["depend", "depends"]);
+    let mut soft_depends = names(&v, &["softdepend", "softDepends"]);
+    // paper-plugin.yml: `dependencies.server.<name>.required`, which is true when left out.
+    for (name, d) in v["dependencies"]["server"].as_object().into_iter().flatten().take(LIST_MAX) {
+        let list = if d["required"].as_bool().unwrap_or(true) { &mut depends } else { &mut soft_depends };
+        list.push(cut(name, NAME_MAX));
+    }
+    About {
+        description: text("description", TEXT_MAX),
+        authors,
+        website: text("website", TEXT_MAX),
+        // From the text: as a YAML number, 1.20 would become 1.2.
+        api_version: source
+            .lines()
+            .find_map(|l| l.strip_prefix("api-version:"))
+            .map(|x| cut(x.split('#').next().unwrap_or("").trim().trim_matches(['"', '\'']), NAME_MAX))
+            .unwrap_or_default(),
+        depends,
+        soft_depends,
+    }
+}
+
+fn about_velocity(v: &serde_json::Value) -> About {
+    let text = |k: &str| v[k].as_str().map(|s| cut(s, TEXT_MAX)).unwrap_or_default();
+    let (mut depends, mut soft_depends) = (Vec::new(), Vec::new());
+    for d in v["dependencies"].as_array().into_iter().flatten().take(LIST_MAX) {
+        if let Some(id) = d["id"].as_str() {
+            let list = if d["optional"].as_bool().unwrap_or(false) { &mut soft_depends } else { &mut depends };
+            list.push(cut(id, NAME_MAX));
+        }
+    }
+    About {
+        description: text("description"),
+        authors: names(v, &["authors"]),
+        website: text("url"),
+        api_version: String::new(),
+        depends,
+        soft_depends,
+    }
 }
 
 pub const VELOCITY_DESCRIPTOR: &str = "velocity-plugin.json";
@@ -82,7 +165,7 @@ fn read_paper(zip: &mut Jar) -> Result<Option<PluginInfo>> {
             serde_yaml_ng::Value::String(s) => s.clone(),
             other => serde_yaml_ng::to_string(other).unwrap_or_default().trim().to_string(),
         });
-        return Ok(Some(PluginInfo { name: pname, version, descriptor: name.to_string() }));
+        return Ok(Some(PluginInfo { name: pname, version, descriptor: name.to_string(), about: about_paper(&v, &s) }));
     }
     Ok(None)
 }
@@ -103,6 +186,7 @@ fn read_velocity(zip: &mut Jar) -> Result<Option<PluginInfo>> {
         name: id,
         version: v.get("version").and_then(|x| x.as_str()).map(str::to_string),
         descriptor: VELOCITY_DESCRIPTOR.into(),
+        about: about_velocity(&v),
     }))
 }
 
@@ -273,6 +357,24 @@ mod tests {
         let i = plugin_info(&p).unwrap();
         assert_eq!(i.name, "LuckPerms");
         assert_eq!(i.version.as_deref(), Some("5.4.1"));
+    }
+
+    #[test]
+    fn reads_what_a_plugin_says_about_itself() {
+        let paper = |s: &str| about_paper(&serde_yaml_ng::from_str(s).unwrap(), s);
+        let a = paper(
+            "name: A\napi-version: 1.20 # min\ndescription: ' Does it '\nauthor: X\nauthors: [X, Y]\nwebsite: https://a.example\ndepend: [Vault]\nsoftdepend: P\n",
+        );
+        assert_eq!((a.description.as_str(), a.api_version.as_str(), a.website.as_str()), ("Does it", "1.20", "https://a.example"));
+        assert_eq!((a.authors, a.depends, a.soft_depends), (vec!["X".into(), "Y".into()], vec!["Vault".into()], vec!["P".into()]));
+        let p = paper("name: B\napi-version: '1.21'\ndependencies:\n  server:\n    Vault: {load: BEFORE}\n    Luck: {required: false}\n");
+        assert_eq!((p.api_version.as_str(), p.depends, p.soft_depends), ("1.21", vec!["Vault".to_string()], vec!["Luck".to_string()]));
+        assert_eq!(paper("name: C\ndescription: 5\ndepend: {a: 1}\n"), About::default());
+        assert_eq!(paper(&format!("name: D\ndescription: {}\n", "字".repeat(5000))).description.chars().count(), TEXT_MAX);
+        let v = about_velocity(&serde_json::json!({"id": "v", "url": "https://v.example", "authors": ["Z"],
+            "dependencies": [{"id": "a"}, {"id": "b", "optional": true}]}));
+        assert_eq!((v.website.as_str(), v.authors.len()), ("https://v.example", 1));
+        assert_eq!((v.depends, v.soft_depends), (vec!["a".to_string()], vec!["b".to_string()]));
     }
 
     #[test]

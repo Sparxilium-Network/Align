@@ -419,5 +419,16 @@
   "window.minimize": "Minimize",
   "window.restore": "Restore",
   "window.settings": "Settings",
-  "window.tab_servers": "Servers"
+  "window.tab_servers": "Servers",
+  "details.name": "Plugin name",
+  "details.update": "New version",
+  "details.file": "File",
+  "details.origin": "Origin",
+  "details.origin_unknown": "Unknown (try \"Identify origins\")",
+  "details.api": "API version",
+  "details.depends": "Requires",
+  "details.soft_depends": "Works with",
+  "details.backups": "Backups",
+  "details.page": "Page on {site}",
+  "details.old_agent": "The agent on this host is too old to read the description, authors and dependencies from the jar. Update it to see them."
 }

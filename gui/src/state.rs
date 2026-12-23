@@ -181,6 +181,8 @@ pub struct Market {
     /// Row of the open project and its versions.
     pub open: Option<(usize, Vec<Release>)>,
     pub images: HashMap<String, Pixels>,
+    /// Projects of installed plugins, by site and project id; `None` = asked, no answer (yet).
+    pub projects: HashMap<(String, String), Option<Project>>,
     /// Instance and what will be installed there, waiting for the user's yes.
     pub plan: Option<(String, Plan)>,
     /// Show the plan; pushed once.
@@ -201,6 +203,7 @@ impl Market {
         *self = Self {
             links: std::mem::take(&mut self.links),
             images: std::mem::take(&mut self.images),
+            projects: std::mem::take(&mut self.projects),
             carts: std::mem::take(&mut self.carts),
             seq: self.seq + 1,
             dirty: true,

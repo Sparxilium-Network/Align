@@ -161,7 +161,27 @@ pub fn plugin_rows(v: &Value) -> Vec<PluginRow> {
         .flatten()
         .map(|p| {
             let name = p["name"].as_str().unwrap_or("?");
+            let text = |v: &Value| v.as_str().unwrap_or("").to_string();
+            let list = |v: &Value| {
+                let all: Vec<&str> = v.as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+                shorten(&all.join(", "), 300)
+            };
+            let about = &p["about"];
+            let or = |a: String, b: String| if a.is_empty() { b } else { a };
             PluginRow {
+                title: or(text(&p["title"]), name.into()).into(),
+                letter: name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().to_string()).unwrap_or_default().into(),
+                has_picture: false,
+                picture: Default::default(),
+                description: shorten(&or(text(&p["summary"]), text(&about["description"])), 600).into(),
+                authors: or(list(&about["authors"]), text(&p["author"])).into(),
+                website: website(about["website"].as_str().unwrap_or("")).into(),
+                page: text(&p["page"]).into(),
+                depends: list(&about["depends"]).into(),
+                soft_depends: list(&about["soft_depends"]).into(),
+                api: text(&about["api_version"]).into(),
+                size: p["size"].as_u64().map(fmt_size).unwrap_or_default().into(),
+                old_agent: about.is_null(),
                 name: name.into(),
                 version: p["version"].as_str().unwrap_or(tr("plugins.no_version")).into(),
                 file: p["file"].as_str().unwrap_or("").into(),
@@ -173,6 +193,23 @@ pub fn plugin_rows(v: &Value) -> Vec<PluginRow> {
             }
         })
         .collect()
+}
+
+/// One paragraph of at most `max` characters.
+fn shorten(text: &str, max: usize) -> String {
+    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= max { line } else { line.chars().take(max).chain(['…']).collect() }
+}
+
+/// The address a plugin gives for itself, as HTTPS; "" when it is not a web address.
+fn website(text: &str) -> String {
+    let text = text.trim();
+    let rest = text.strip_prefix("https://").or_else(|| text.strip_prefix("http://")).unwrap_or(text);
+    crate::market::http::validate_url(&format!("https://{rest}"))
+        .ok()
+        .filter(|u| u.host_str().is_some_and(|h| h.contains('.')))
+        .map(|u| u.to_string())
+        .unwrap_or_default()
 }
 
 /// Local date of a time in epoch milliseconds.
@@ -805,6 +842,23 @@ mod tests {
         assert_eq!((r[0].name.as_str(), r[0].backups), ("LuckPerms", 2));
         assert_eq!(r[1].backups, 0);
         assert_eq!(r[1].version.as_str(), "(no version)");
+    }
+
+    #[test]
+    fn plugin_rows_describe_the_plugin() {
+        let v = json!({"installed": [
+            {"name": "A", "file": "a.jar", "size": 2048, "summary": "From the site", "author": "Owner", "page": "https://modrinth.com/plugin/a",
+             "about": {"description": "From the jar", "authors": ["X", "Y"], "website": "http://a.example/x", "depends": ["Vault"], "soft_depends": [], "api_version": "1.20"}},
+            {"name": "b", "file": "b.jar", "about": {"description": "From\nthe jar", "website": "file:///c:/x"}},
+            {"name": "C", "file": "c.jar"},
+        ]});
+        let r = plugin_rows(&v);
+        assert_eq!((r[0].description.as_str(), r[0].authors.as_str(), r[0].website.as_str()), ("From the site", "X, Y", "https://a.example/x"));
+        assert_eq!((r[0].depends.as_str(), r[0].size.as_str(), r[0].old_agent), ("Vault", "2.0 KB", false));
+        assert_eq!((r[1].description.as_str(), r[1].website.as_str(), r[1].letter.as_str()), ("From the jar", "", "B"));
+        assert!(r[2].old_agent);
+        assert_eq!(website("user:pw@a.example"), "");
+        assert_eq!(shorten("abcdef", 3), "abc…");
     }
 
     #[test]

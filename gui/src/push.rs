@@ -164,8 +164,20 @@ fn plugins(st: &mut State) -> Part {
         let fresh: Vec<&str> = jars.iter().filter(|j| j.old.is_empty()).map(|j| j.file.as_str()).collect();
         (split_key(key).1.to_string(), rows, fresh.join(", "))
     });
-    let (rows, busy) = (view::plugin_rows(&crate::worker::market::annotated(st)), st.plugins.busy);
+    let list = crate::worker::market::annotated(st);
+    let pictures: Vec<_> = list["installed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| p["icon"].as_str().and_then(|u| st.market.images.get(u)).cloned())
+        .collect();
+    let busy = st.plugins.busy;
     Box::new(move |ui| {
+        let mut rows = view::plugin_rows(&list);
+        for (row, picture) in rows.iter_mut().zip(pictures) {
+            row.has_picture = picture.is_some();
+            row.picture = picture.map(slint::Image::from_rgba8).unwrap_or_default();
+        }
         ui.set_plugins(model(rows));
         ui.set_plugin_busy(busy);
         if let Some((name, rows, fresh)) = question {

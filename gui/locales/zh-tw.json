@@ -419,5 +419,16 @@
   "window.minimize": "最小化",
   "window.restore": "還原",
   "window.settings": "設定",
-  "window.tab_servers": "伺服器"
+  "window.tab_servers": "伺服器",
+  "details.name": "插件名稱",
+  "details.update": "新版本",
+  "details.file": "檔案",
+  "details.origin": "來源",
+  "details.origin_unknown": "不明（可試試「辨識來源」）",
+  "details.api": "API 版本",
+  "details.depends": "必要依賴",
+  "details.soft_depends": "選用依賴",
+  "details.backups": "備份數量",
+  "details.page": "{site} 頁面",
+  "details.old_agent": "這台主機的 agent 版本較舊，無法從 jar 讀出說明、作者與依賴。更新 agent 後就會顯示。"
 }

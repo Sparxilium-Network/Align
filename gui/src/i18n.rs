@@ -172,6 +172,7 @@ mod tests {
         include_str!("../ui/app.slint"),
         include_str!("../ui/code_editor.slint"),
         include_str!("../ui/market.slint"),
+        include_str!("../ui/plugin_details.slint"),
         include_str!("../ui/upload.slint"),
         include_str!("../ui/settings.slint"),
         include_str!("../ui/title_bar.slint"),

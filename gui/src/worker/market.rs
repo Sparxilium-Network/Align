@@ -42,6 +42,8 @@ pub enum MarketCmd {
     Identify(String),
     /// instance, plugin, on
     SetEnabled(String, String, bool),
+    /// Ask again for the project of the installed file with this SHA-512 if the site did not answer.
+    Details(String),
     /// instance, script instead of a ZIP, destination
     Export(String, bool, PathBuf),
 }
@@ -56,6 +58,8 @@ pub enum MarketEvent {
     /// instance, plan, whether it came from the cart
     Plan(u64, String, Plan, bool),
     Image(String, images::Pixels),
+    /// site and project id of an installed plugin
+    Project((String, String), Option<Project>),
     Updates(String, Updates),
     Identified(String, Origins),
     Progress(String),
@@ -73,6 +77,14 @@ pub fn command(st: &mut State, ev: &Events, cmd: MarketCmd) {
         MarketCmd::Apply => apply(st, ev),
         MarketCmd::Identify(key) => identify(st, ev, key),
         MarketCmd::SetEnabled(key, plugin, on) => set_enabled(st, ev, key, plugin, on),
+        MarketCmd::Details(sha512) => {
+            if let Some(l) = st.market.links.get(&sha512) {
+                let id = (l.provider.clone(), l.project.clone());
+                if st.market.projects.get(&id).is_some_and(Option::is_none) {
+                    st.market.projects.remove(&id);
+                }
+            }
+        }
         MarketCmd::Export(key, script, dest) => export(st, ev, key, script, dest),
     }
 }
@@ -145,12 +157,40 @@ fn search(st: &mut State, ev: &Events, key: String, site: String, query: String,
     });
 }
 
-fn load_images(st: &mut State, ev: &Events) {
+/// Look up the projects of the installed plugins whose origin is known, each one once.
+pub fn load_projects(st: &mut State, ev: &Events) {
+    let m = &mut st.market;
+    let mut wanted = Vec::new();
+    for p in st.plugins.list["installed"].as_array().into_iter().flatten() {
+        let Some(l) = p["sha512"].as_str().and_then(|s| m.links.get(s)) else { continue };
+        let id = (l.provider.clone(), l.project.clone());
+        if !m.projects.contains_key(&id) {
+            m.projects.insert(id.clone(), None);
+            wanted.push(id);
+        }
+    }
+    if wanted.is_empty() {
+        return;
+    }
+    let ev = ev.clone();
+    tokio::task::spawn_blocking(move || {
+        market::parallel(&wanted, |id| {
+            let found = market::site(&id.0).and_then(|s| s.project(&id.1)).ok();
+            let _ = ev.send(Event::Market(MarketEvent::Project(id.clone(), found)));
+        });
+    });
+}
+
+fn load_images(st: &mut State, ev: &Events, urls: Vec<String>) {
     let m = &mut st.market;
     if m.images.len() > IMAGES_MAX {
-        m.images.clear();
+        let keep: Vec<&String> = m.projects.values().flatten().filter_map(|p| p.icon.as_ref()).collect();
+        m.images.retain(|u, _| keep.contains(&u));
     }
-    let urls: Vec<String> = m.rows.iter().filter_map(|p| p.icon.clone()).filter(|u| !m.images.contains_key(u)).collect();
+    let urls: Vec<String> = urls.into_iter().filter(|u| !m.images.contains_key(u)).collect();
+    if urls.is_empty() {
+        return;
+    }
     let ev = ev.clone();
     tokio::task::spawn_blocking(move || {
         market::parallel(&urls, |u| {
@@ -424,7 +464,8 @@ pub fn event(st: &mut State, tx: &Events, ev: MarketEvent) {
                     }
                     (m.rows, m.more) = (rows, more);
                     m.open = open.map(|r| (0, r));
-                    load_images(st, tx);
+                    let urls = st.market.rows.iter().filter_map(|p| p.icon.clone()).collect();
+                    load_images(st, tx, urls);
                 }
                 Err(e) => {
                     (m.rows, m.more) = (Vec::new(), false);
@@ -454,6 +495,11 @@ pub fn event(st: &mut State, tx: &Events, ev: MarketEvent) {
             } else {
                 st.message = trf("plugins.failed", &[("error", &failures(&p.failed))]);
             }
+        }
+        MarketEvent::Project(id, found) => {
+            let icon = found.as_ref().and_then(|p| p.icon.clone());
+            st.market.projects.insert(id, found);
+            load_images(st, tx, icon.into_iter().collect());
         }
         MarketEvent::Image(url, p) => {
             st.market.images.insert(url, p);
@@ -502,13 +548,21 @@ fn remember(st: &mut State, links: Vec<(String, Link)>) {
     }
 }
 
-/// The agent's plugin list with what this computer knows about each jar: `origin`, `update`.
+/// The agent's plugin list with what this computer knows about each jar: `origin`, `update`
+/// and, from its site, `title`, `summary`, `author`, `page` and `icon`.
 pub fn annotated(st: &State) -> Value {
     let mut v = st.plugins.list.clone();
     for p in v["installed"].as_array_mut().into_iter().flatten() {
         let sha512 = p["sha512"].as_str().unwrap_or("").to_string();
         if let Some(l) = st.market.links.get(&sha512) {
             p["origin"] = json!(market::site(&l.provider).map_or(l.provider.as_str(), |s| s.name()));
+            if let Some(Some(x)) = st.market.projects.get(&(l.provider.clone(), l.project.clone())) {
+                p["title"] = json!(x.title);
+                p["summary"] = json!(x.description);
+                p["author"] = json!(x.author);
+                p["page"] = json!(x.page);
+                p["icon"] = json!(x.icon);
+            }
         }
         if let Some(r) = st.market.updates.get(&sha512) {
             p["update"] = json!(r.version);

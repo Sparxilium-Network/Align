@@ -1,0 +1,92 @@
+// Details of an installed plugin: what its jar and its site say about it.
+import { Button, DialogFrame } from "widgets.slint";
+import { Icons } from "icons.slint";
+import { Theme, T } from "theme.slint";
+import { MarketState, Picture } from "market.slint";
+
+export struct PluginRow {
+    name: string,
+    version: string,
+    file: string,
+    // stored previous versions (rollback possible when > 0)
+    backups: int,
+    enabled: bool,
+    // site it came from ("" = unknown), newer version there ("" = none or not checked)
+    origin: string,
+    update: string,
+    sha512: string,
+    // name on the site, else the plugin's own
+    title: string,
+    // shown until the picture is there, or when there is none
+    letter: string,
+    picture: image,
+    has-picture: bool,
+    description: string,
+    authors: string,
+    // the plugin's own address and its page on the site ("" = none)
+    website: string,
+    page: string,
+    depends: string,
+    soft-depends: string,
+    // lowest server version it is written for
+    api: string,
+    size: string,
+    // the agent does not send what the jar says
+    old-agent: bool,
+}
+
+component Line inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <color> value-color: Theme.foreground;
+    spacing: 10px;
+    Text { width: 110px; text: root.label; color: Theme.muted; }
+    Text { horizontal-stretch: 1; text: root.value; color: root.value-color; wrap: word-wrap; }
+}
+
+export component PluginDialog inherits DialogFrame {
+    in property <PluginRow> plugin;
+    in property <bool> busy;
+    callback close();
+    callback config();
+    callback update();
+    box-width: 580px;
+    HorizontalLayout {
+        spacing: 14px;
+        VerticalLayout {
+            alignment: start;
+            Picture { size: 64px; letter: plugin.letter; picture: plugin.picture; has-picture: plugin.has-picture; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { text: plugin.enabled ? plugin.title : T.format("plugins.disabled", ["plugin", plugin.title]); font-size: 17px; font-weight: 700; wrap: word-wrap; }
+            if plugin.authors != "": Text { text: plugin.authors; color: Theme.muted; wrap: word-wrap; }
+        }
+    }
+    if plugin.description != "": Text { text: plugin.description; wrap: word-wrap; }
+    if plugin.old-agent: Text { text: T.get("details.old_agent"); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+    VerticalLayout {
+        spacing: 6px;
+        if plugin.title != plugin.name: Line { label: T.get("details.name"); value: plugin.name; }
+        Line { label: T.get("plugins.col_version"); value: plugin.version; }
+        if plugin.update != "": Line { label: T.get("details.update"); value: plugin.update; value-color: Theme.ok; }
+        Line { label: T.get("details.file"); value: plugin.size == "" ? plugin.file : plugin.file + "  (" + plugin.size + ")"; }
+        Line { label: T.get("details.origin"); value: plugin.origin == "" ? T.get("details.origin_unknown") : plugin.origin; }
+        if plugin.api != "": Line { label: T.get("details.api"); value: plugin.api; }
+        if plugin.depends != "": Line { label: T.get("details.depends"); value: plugin.depends; }
+        if plugin.soft-depends != "": Line { label: T.get("details.soft_depends"); value: plugin.soft-depends; }
+        if plugin.website != "": Line { label: T.get("market.website"); value: plugin.website; }
+        if plugin.backups > 0: Line { label: T.get("details.backups"); value: plugin.backups; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        if plugin.page != "": Button { text: T.format("details.page", ["site", plugin.origin]); icon: Icons.globe; clicked => { MarketState.open-page(plugin.page); } }
+        if plugin.website != "": Button { text: T.get("market.website"); icon: Icons.globe; clicked => { MarketState.open-page(plugin.website); } }
+        Button { text: T.get("plugins.config"); icon: Icons.folder; clicked => { root.config(); } }
+        Rectangle { horizontal-stretch: 1; }
+        if plugin.update != "": Button { text: T.get("market.update"); primary: true; enabled: !root.busy; clicked => { root.update(); } }
+        Button { text: T.get("market.close"); clicked => { root.close(); } }
+    }
+}

@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`ff7fc23`
+> 最後修改：2026-12-23 ｜ 基於 commit：`3f2a426`
 
 [English](../PROJECT-DEV.md)
 
@@ -102,6 +102,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `ui/app.slint`、`ui/settings.slint` | 主視窗；設定頁 |
 | `ui/upload.slint` | 上傳的 jar 取代已安裝的插件前的確認對話框 |
 | `ui/market.slint` | 尋找插件、購物車、檢視安裝內容、匯出對話框 |
+| `ui/plugin_details.slint` | 已安裝插件的詳細資料 |
 | `ui/title_bar.slint`、`ui/scroll_bar.slint`、`ui/code_editor.slint` | 標題列；固定顯示的捲軸；設定檔編輯器 |
 | `assets/` | 圖示與字型，見 [gui/assets/README.zh-TW.md](../../gui/assets/README.zh-TW.md) |
 
