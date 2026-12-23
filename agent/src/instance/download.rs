@@ -7,7 +7,7 @@
 //! file_read. Staged downloads expire after 24h.
 
 use std::{
-    io::Write,
+    io::{BufRead, BufReader, Write},
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, SystemTime},
@@ -25,7 +25,7 @@ pub const DOWNLOAD_TTL: Duration = Duration::from_secs(24 * 3600);
 const MAX_TOTAL: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_FILES: usize = 50_000;
 const MAX_PATHS: usize = 100;
-/// Text files up to this size are masked; larger ones are rejected rather than sent raw.
+/// When secrets are masked: text files up to this size; larger ones are rejected, not sent raw.
 const MAX_MASKED_TEXT: u64 = 32 * 1024 * 1024;
 
 /// Extensions treated as text config/log files and masked like file_read.
@@ -182,6 +182,19 @@ fn collect(
 fn copy_into(p: &Path, rel: &str, redact: &dyn Fn(&str) -> String, mask_secrets: bool, w: &mut dyn Write) -> Result<usize> {
     let md = std::fs::metadata(p)?;
     if is_text(p) {
+        if !mask_secrets {
+            // Line by line, so a log of any size goes through.
+            let mut r = BufReader::new(std::fs::File::open(p)?);
+            let mut line = Vec::new();
+            while r.read_until(b'\n', &mut line)? > 0 {
+                match std::str::from_utf8(&line) {
+                    Ok(t) => w.write_all(redact(t).as_bytes())?,
+                    Err(_) => w.write_all(&line)?,
+                }
+                line.clear();
+            }
+            return Ok(0);
+        }
         if md.len() > MAX_MASKED_TEXT {
             bail!(
                 "'{rel}' is a text file over {} MB; it cannot be masked and is not sent raw",
@@ -191,7 +204,7 @@ fn copy_into(p: &Path, rel: &str, redact: &dyn Fn(&str) -> String, mask_secrets:
         let b = std::fs::read(p)?;
         return match String::from_utf8(b) {
             Ok(t) => {
-                let m = redact(&if mask_secrets { mask::mask(&t) } else { t });
+                let m = redact(&mask::mask(&t));
                 w.write_all(m.as_bytes())?;
                 Ok(m.matches(mask::PLACEHOLDER).count())
             }
@@ -378,6 +391,21 @@ mod tests {
         let mut out = Vec::new();
         assert_eq!(copy_into(&b, "x.dat", &id, true, &mut out).unwrap(), 0);
         assert_eq!(out, vec![0u8, 159, 146, 150]);
+    }
+
+    #[test]
+    fn unmasked_text_of_any_size_and_encoding() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("big.log");
+        std::fs::File::create(&p).unwrap().set_len(MAX_MASKED_TEXT + 1).unwrap();
+        let id = |s: &str| s.to_string();
+        assert!(copy_into(&p, "big.log", &id, true, &mut std::io::sink()).is_err());
+        copy_into(&p, "big.log", &id, false, &mut std::io::sink()).unwrap();
+        let text = b"a\r\n\xa4\xa4 big5\n\nend";
+        std::fs::write(&p, text).unwrap();
+        let mut out = Vec::new();
+        copy_into(&p, "big.log", &id, false, &mut out).unwrap();
+        assert_eq!(out, text);
     }
 
     #[cfg(unix)]
