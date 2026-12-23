@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`d672423`
+> 最後修改：2026-12-23 ｜ 基於 commit：`df83c40`
 
 [English](../PROJECT-DEV.md)
 
@@ -94,18 +94,17 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `src/pending.rs` | 在清單、分頁與各列標示伺服器尚未套用的變更 |
 | `src/ssh.rs` | SSH 用戶端：主機金鑰釘選、金鑰、三個 subsystem |
 | `src/capture.rs` | 擷取執行中視窗的截圖（只在 `capture` feature 編入） |
-| `ui/theme.slint` | 兩種風格的顏色、圓角與尺寸，各有深色與淺色 |
-| `ui/widgets.slint`、`ui/icons.slint` | 按鈕、輸入框、下拉選單、分頁；線條圖示 |
-| `ui/app.slint`、`ui/settings.slint` | 主視窗；設定頁 |
-| `ui/upload.slint` | 上傳的 jar 取代已安裝的插件前的確認對話框 |
-| `ui/market.slint` | 尋找插件、購物車、檢視安裝內容、匯出對話框 |
-| `ui/plugin_details.slint` | 已安裝插件的詳細資料 |
-| `ui/title_bar.slint`、`ui/scroll_bar.slint`、`ui/code_editor.slint` | 標題列；固定顯示的捲軸；設定檔編輯器 |
+| `ui/app.slint` | 主視窗：Rust 會用到的所有屬性與 callback，以及下列各部分的接線 |
+| `ui/theme.slint`、`ui/types.slint` | 兩種風格的顏色、圓角與尺寸（各有深色與淺色）及其他全域資料；Rust 傳給視窗的資料列 |
+| `ui/{instance_list,instance_header,settings}.slint` | 左側清單；目前實例的名稱、狀態與按鈕；設定頁 |
+| `ui/tabs/` | 實例的各個分頁，一個分頁一個檔案 |
+| `ui/dialogs/` | 對話框，一個一檔；`market.slint` 包含尋找插件、購物車、檢視安裝內容與匯出 |
+| `ui/controls/` | 按鈕、輸入框、下拉選單、分頁（`widgets.slint`）、線條圖示、標題列、捲軸、日誌、設定檔編輯器、視窗縮放邊框 |
 | `assets/` | 圖示與字型，見 [gui/assets/README.zh-TW.md](../../gui/assets/README.zh-TW.md) |
 
 **風格。** `Theme.skin` 是 0（極簡線條）或 1（圓潤柔和），各有深色與淺色。
 
-- 控制項與 `Palette` 從 `widgets.slint` 匯入，不要用 `std-widgets.slint` 的版本；`ListView` 與 `ScrollView` 仍用標準元件。
+- 控制項與 `Palette` 從 `controls/widgets.slint` 匯入，不要用 `std-widgets.slint` 的版本；`ListView` 與 `ScrollView` 仍用標準元件。
 - 顏色一律取自 `Theme`，不要寫死色碼。
 - 新增畫面後，四種組合都要檢查。
 

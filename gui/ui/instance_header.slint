@@ -1,0 +1,58 @@
+import { Button } from "controls/widgets.slint";
+import { Icon, Icons } from "controls/icons.slint";
+import { Theme, T } from "theme.slint";
+
+// Name and state of the selected instance, and what can be done with it.
+export component InstanceHeader inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> source-name;
+    // "server" or "velocity"
+    in property <string> kind;
+    in property <string> software;
+    in property <string> software-version;
+    in property <string> status;
+    in property <string> status-text;
+    in property <color> status-color;
+    in property <bool> busy;
+    callback start();
+    // ask before "restart" or "stop"
+    callback confirm(action: string);
+    callback reset-world();
+    callback delete();
+
+    spacing: 8px;
+    Text { text: root.name; font-size: 20px; font-weight: 700; vertical-alignment: center; }
+    if root.software != "": VerticalLayout {
+        horizontal-stretch: 0;
+        alignment: center;
+        Rectangle {
+            height: 22px;
+            border-radius: 11px;
+            background: Theme.tile(root.software);
+            HorizontalLayout {
+                padding-left: 9px;
+                padding-right: 10px;
+                spacing: 5px;
+                VerticalLayout {
+                    alignment: center;
+                    Icon { commands: Icons.software(root.software); color: Theme.tile-text(root.software); size: 13px; }
+                }
+                Text { text: root.software + " " + root.software-version; color: Theme.tile-text(root.software); font-size: 11px; font-weight: 700; vertical-alignment: center; }
+            }
+        }
+    }
+    Text { text: root.source-name; color: Theme.muted; vertical-alignment: center; }
+    Text { text: root.status-text; color: root.status-color; vertical-alignment: center; }
+    Rectangle { horizontal-stretch: 1; }
+    Button { text: T.get("detail.start"); icon: Icons.play; primary: true; enabled: !root.busy && (root.status == "stopped" || root.status == "created"); clicked => { root.start(); } }
+    Button { text: T.get("detail.restart"); icon: Icons.restart; compact: true; enabled: !root.busy && root.status == "running"; clicked => { root.confirm("restart"); } }
+    Button { text: T.get("detail.stop"); icon: Icons.stop; compact: true; enabled: !root.busy && (root.status == "running" || root.status == "starting"); clicked => { root.confirm("stop"); } }
+    if root.kind == "server": Button {
+        text: T.get("detail.reset_world");
+        icon: Icons.globe;
+        compact: true;
+        enabled: !root.busy && (root.status == "stopped" || root.status == "created");
+        clicked => { root.reset-world(); }
+    }
+    Button { text: T.get("detail.delete"); icon: Icons.trash; compact: true; danger: true; enabled: !root.busy; clicked => { root.delete(); } }
+}

@@ -1,0 +1,49 @@
+import { WindowCtl } from "../theme.slint";
+
+// Resize grip along an edge of the frameless window.
+component ResizeEdge inherits TouchArea {
+    in property <int> direction;
+    pointer-event(e) => {
+        if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+            WindowCtl.resize(root.direction);
+        }
+    }
+}
+
+// The grips along all edges and corners; placed over the whole window.
+export component ResizeFrame inherits Rectangle {
+    property <length> edge: 5px;
+
+    ResizeEdge {
+        x: root.edge; y: 0; width: root.width - 2 * root.edge; height: root.edge;
+        direction: 0; mouse-cursor: ns-resize;
+    }
+    ResizeEdge {
+        x: root.edge; y: root.height - root.edge; width: root.width - 2 * root.edge; height: root.edge;
+        direction: 1; mouse-cursor: ns-resize;
+    }
+    ResizeEdge {
+        x: 0; y: root.edge; width: root.edge; height: root.height - 2 * root.edge;
+        direction: 2; mouse-cursor: ew-resize;
+    }
+    ResizeEdge {
+        x: root.width - root.edge; y: root.edge; width: root.edge; height: root.height - 2 * root.edge;
+        direction: 3; mouse-cursor: ew-resize;
+    }
+    ResizeEdge {
+        x: 0; y: 0; width: root.edge; height: root.edge;
+        direction: 4; mouse-cursor: nwse-resize;
+    }
+    ResizeEdge {
+        x: root.width - root.edge; y: 0; width: root.edge; height: root.edge;
+        direction: 5; mouse-cursor: nesw-resize;
+    }
+    ResizeEdge {
+        x: 0; y: root.height - root.edge; width: root.edge; height: root.edge;
+        direction: 6; mouse-cursor: nesw-resize;
+    }
+    ResizeEdge {
+        x: root.width - root.edge; y: root.height - root.edge; width: root.edge; height: root.edge;
+        direction: 7; mouse-cursor: nwse-resize;
+    }
+}

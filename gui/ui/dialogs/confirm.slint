@@ -1,0 +1,54 @@
+import { Button } from "../controls/widgets.slint";
+import { Theme, T } from "../theme.slint";
+
+// Asks before stopping, restarting, removing or rolling back a plugin, or losing unsaved text.
+export component ConfirmDialog inherits Rectangle {
+    // see AppWindow.confirm-action
+    in property <string> action;
+    // the plugin or file it is about
+    in property <string> target;
+    in property <string> instance;
+    callback accept();
+    callback cancel();
+
+    background: #00000080;
+    TouchArea { }
+    Rectangle {
+        width: 460px;
+        height: 170px;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.selected-border;
+        border-radius: Theme.radius + 2px;
+        VerticalLayout {
+            padding: 20px;
+            Text {
+                text: root.action == "stop"
+                    ? T.format("confirm.stop", ["name", root.instance])
+                    : root.action == "restart"
+                    ? T.format("confirm.restart", ["name", root.instance])
+                    : root.action == "plugin-remove"
+                    ? T.format("confirm.plugin_remove", ["plugin", root.target, "name", root.instance])
+                    : root.action == "plugin-rollback"
+                    ? T.format("confirm.plugin_rollback", ["plugin", root.target])
+                    : T.format("confirm.discard", ["file", root.target]);
+                wrap: word-wrap;
+            }
+            Rectangle { vertical-stretch: 1; }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 8px;
+                Button { text: T.get("common.cancel"); clicked => { root.cancel(); } }
+                Button {
+                    text: root.action == "stop" ? T.get("detail.stop")
+                        : root.action == "restart" ? T.get("detail.restart")
+                        : root.action == "plugin-remove" ? T.get("confirm.remove")
+                        : root.action == "plugin-rollback" ? T.get("confirm.rollback")
+                        : T.get("confirm.discard_button");
+                    primary: true;
+                    clicked => { root.accept(); }
+                }
+            }
+        }
+    }
+}

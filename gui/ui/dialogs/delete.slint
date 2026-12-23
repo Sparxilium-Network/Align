@@ -1,0 +1,30 @@
+import { Button, LineEdit, DialogFrame, Warning } from "../controls/widgets.slint";
+import { T } from "../theme.slint";
+
+// Deletes an instance, once its name is typed.
+export component DeleteDialog inherits DialogFrame {
+    in property <string> instance;
+    in-out property <string> typed-name;
+    callback delete();
+    callback close();
+
+    Text { text: T.format("delete.title", ["name", root.instance]); font-size: 16px; font-weight: 700; }
+    Warning { text: T.get("delete.warning"); }
+    Text { text: T.format("confirm.type_name", ["name", root.instance]); wrap: word-wrap; }
+    LineEdit { text <=> root.typed-name; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: T.get("common.cancel"); clicked => { root.close(); } }
+        Button {
+            text: T.get("common.delete");
+            primary: true;
+            danger: true;
+            enabled: root.typed-name == root.instance;
+            clicked => {
+                root.delete();
+                root.close();
+            }
+        }
+    }
+}

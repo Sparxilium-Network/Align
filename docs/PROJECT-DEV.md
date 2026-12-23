@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-23 | Base commit: `d672423`
+> Last modified: 2026-12-23 | Base commit: `df83c40`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -97,17 +97,16 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `src/pending.rs` | Marks changes the running server has not taken over yet, in the list, tabs and rows |
 | `src/ssh.rs` | SSH client: host key pinning, keys, the three subsystems |
 | `src/capture.rs` | Screenshots of a running window (`capture` feature only) |
-| `ui/theme.slint` | Colors, radii and sizes of both skins, dark and light |
-| `ui/widgets.slint`, `ui/icons.slint` | Buttons, fields, dropdowns, tabs; line icons |
-| `ui/app.slint`, `ui/settings.slint` | The main window; the settings page |
-| `ui/upload.slint` | The question before uploaded jars replace installed ones |
-| `ui/market.slint` | Finding plugins, the cart, the install review, the export dialog |
-| `ui/plugin_details.slint` | Details of an installed plugin |
-| `ui/title_bar.slint`, `ui/scroll_bar.slint`, `ui/code_editor.slint` | Title bar; always-visible scroll bar; config editor |
+| `ui/app.slint` | The main window: every property and callback Rust uses, and how the parts below are connected |
+| `ui/theme.slint`, `ui/types.slint` | Colors, radii and sizes of both skins, dark and light, and other globals; rows the window gets from Rust |
+| `ui/{instance_list,instance_header,settings}.slint` | The list on the left; name, state and buttons of the selected instance; the settings page |
+| `ui/tabs/` | One file per tab of the selected instance |
+| `ui/dialogs/` | One file per dialog; `market.slint` has finding plugins, the cart, the install review and the export |
+| `ui/controls/` | Buttons, fields, dropdowns, tabs (`widgets.slint`), line icons, title bar, scroll bar, log, config editor, resize grips |
 | `assets/` | Icon and font, see [gui/assets/README.md](../gui/assets/README.md) |
 
 **Skins.** `Theme.skin` is 0 (minimal lines) or 1 (soft and rounded); each has a dark and a
-light set. Take controls and `Palette` from `widgets.slint`, not from `std-widgets.slint`, and
+light set. Take controls and `Palette` from `controls/widgets.slint`, not from `std-widgets.slint`, and
 colors from `Theme`, never as literals. `ListView` and `ScrollView` still come from the
 standard widgets. Check a new screen in all four combinations.
 

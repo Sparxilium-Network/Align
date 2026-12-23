@@ -1,7 +1,7 @@
 // The window's controls, drawn in the colors and shapes of the skin (see Theme). Same names and
 // properties as the std-widgets ones they replace.
 import { ListView } from "std-widgets.slint";
-import { Theme, Tip, T, Palette } from "theme.slint";
+import { Theme, Tip, T, Palette } from "../theme.slint";
 import { Icon, Icons } from "icons.slint";
 export { Palette }
 
@@ -449,6 +449,12 @@ export component DialogFrame inherits Rectangle {
             @children
         }
     }
+}
+
+export component Dot inherits Rectangle {
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
 }
 
 export component Warning inherits Text {

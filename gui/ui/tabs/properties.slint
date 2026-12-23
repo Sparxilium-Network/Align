@@ -1,0 +1,110 @@
+import { ListView } from "std-widgets.slint";
+import { Button, LineEdit, CheckBox, ComboBox, PendingChip } from "../controls/widgets.slint";
+import { SideScrollBar } from "../controls/scroll_bar.slint";
+import { Theme, T, Palette, Pending } from "../theme.slint";
+import { PropRow } from "../types.slint";
+
+// server.properties as a form (Paper and Folia only).
+export component PropertiesTab inherits Rectangle {
+    // "server" or "velocity"
+    in property <string> kind;
+    in property <[PropRow]> props;
+    in property <bool> busy;
+    in property <bool> dirty;
+    in property <string> note;
+    in property <bool> note-error;
+    callback load();
+    callback save();
+    // key, kind (see PropRow), value
+    callback prop-edited(string, int, string);
+    // unsaved values would be lost by loading again
+    callback ask-discard();
+
+    if root.kind != "server": Text {
+        text: T.get("props.velocity_note");
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+    }
+    if root.kind == "server": VerticalLayout {
+        spacing: 6px;
+        padding-top: 4px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.note != "" ? root.note : T.get("props.description");
+                color: root.note-error ? Theme.error : Palette.foreground.transparentize(30%);
+                wrap: word-wrap;
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+            }
+            Button { text: T.get("common.reload"); enabled: !root.busy; clicked => { if (root.dirty) { root.ask-discard(); } else { root.load(); } } }
+            Button { text: T.get("common.save"); primary: true; enabled: root.dirty && !root.busy; clicked => { root.save(); } }
+        }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            sv5 := ListView {
+                vertical-scrollbar-policy: always-off;
+                vertical-stretch: 1;
+                for p in root.props: Rectangle {
+                    property <string> pending: Pending.change("property", p.key);
+                    background: self.pending != "" ? Theme.warn.transparentize(86%) : transparent;
+                    if pending != "": Rectangle { x: 0; width: 3px; background: Theme.warn; }
+                    HorizontalLayout {
+                        padding: 4px;
+                        spacing: 10px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text { text: p.key; font-weight: 700; vertical-alignment: center; }
+                                if p.new-world: Rectangle {
+                                    width: nw.preferred-width + 8px;
+                                    border-radius: 3px;
+                                    background: #a06a10;
+                                    nw := Text { text: T.get("props.new_world"); font-size: 10px; color: white; }
+                                }
+                                if pending != "": PendingChip { text: T.get("pending.property"); }
+                                if pending != "": Text {
+                                    text: Pending.running(p.key) != "" ? T.format("pending.running", ["value", Pending.running(p.key)]) : "";
+                                    font-size: 11px;
+                                    color: Theme.warn;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Rectangle { }
+                            }
+                            Text { text: p.desc; font-size: 11px; wrap: word-wrap; color: Palette.foreground.transparentize(35%); }
+                        }
+                        VerticalLayout {
+                            width: 220px;
+                            alignment: center;
+                            if p.kind == 0: CheckBox {
+                                text: p.unset ? T.get("props.default") : "";
+                                checked: p.value == "true";
+                                toggled => { root.prop-edited(p.key, p.kind, self.checked ? "true" : "false"); }
+                            }
+                            if p.kind == 1: ComboBox {
+                                model: p.options;
+                                current-value: p.value;
+                                selected(v) => { root.prop-edited(p.key, p.kind, v); }
+                            }
+                            if p.kind >= 2: LineEdit {
+                                text: p.value;
+                                placeholder-text: p.unset ? T.get("props.server_default") : p.hint;
+                                edited(t) => { root.prop-edited(p.key, p.kind, t); }
+                            }
+                            if p.kind == 2 && p.hint != "": Text { text: p.hint; font-size: 10px; color: Palette.foreground.transparentize(40%); }
+                        }
+                    }
+                }
+            }
+            SideScrollBar {
+                content-height: sv5.content-height;
+                visible-height: sv5.visible-height;
+                value <=> sv5.content-y;
+            }
+        }
+    }
+}

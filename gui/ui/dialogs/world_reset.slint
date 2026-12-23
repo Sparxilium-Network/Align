@@ -1,0 +1,58 @@
+import { Button, LineEdit, CheckBox, DialogFrame, Warning } from "../controls/widgets.slint";
+import { T, Palette } from "../theme.slint";
+
+// Deletes the world or some of its dimensions, once the name is typed.
+export component WorldResetDialog inherits DialogFrame {
+    in property <string> instance;
+    in-out property <string> typed-name;
+    in-out property <bool> whole;
+    in-out property <bool> overworld;
+    in-out property <bool> nether;
+    in-out property <bool> the-end;
+    in-out property <bool> new-seed;
+    in-out property <string> seed;
+    // see AppWindow.reset-world
+    callback reset(string, bool, string);
+    callback close();
+
+    Text { text: T.format("reset.title", ["name", root.instance]); font-size: 16px; font-weight: 700; }
+    Warning { text: T.get("reset.warning"); }
+    CheckBox { text: T.get("reset.whole"); checked <=> root.whole; }
+    if !root.whole: HorizontalLayout {
+        spacing: 12px;
+        padding-left: 24px;
+        CheckBox { text: T.get("reset.overworld"); checked <=> root.overworld; }
+        CheckBox { text: T.get("reset.nether"); checked <=> root.nether; }
+        CheckBox { text: T.get("reset.end"); checked <=> root.the-end; }
+    }
+    if !root.whole: Text {
+        text: T.get("reset.partial_note");
+        wrap: word-wrap;
+        font-size: 11px;
+        color: Palette.foreground.transparentize(30%);
+    }
+    if root.whole: HorizontalLayout {
+        spacing: 8px;
+        CheckBox { text: T.get("reset.new_seed"); checked <=> root.new-seed; }
+        LineEdit { enabled: root.new-seed; text <=> root.seed; placeholder-text: T.get("reset.seed_hint"); }
+    }
+    Text { text: T.format("confirm.type_name", ["name", root.instance]); wrap: word-wrap; }
+    LineEdit { text <=> root.typed-name; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: T.get("common.cancel"); clicked => { root.close(); } }
+        Button {
+            text: T.get("reset.button");
+            primary: true;
+            danger: true;
+            enabled: root.typed-name == root.instance && (root.whole || root.overworld || root.nether || root.the-end);
+            clicked => {
+                root.reset(
+                    root.whole ? "" : ((root.overworld ? "overworld," : "") + (root.nether ? "nether," : "") + (root.the-end ? "end" : "")),
+                    root.whole && root.new-seed, root.seed);
+                root.close();
+            }
+        }
+    }
+}

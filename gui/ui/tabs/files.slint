@@ -1,0 +1,174 @@
+import { ListView } from "std-widgets.slint";
+import { Button, LineEdit, Dot } from "../controls/widgets.slint";
+import { Icons } from "../controls/icons.slint";
+import { SideScrollBar } from "../controls/scroll_bar.slint";
+import { CodeEditor } from "../controls/code_editor.slint";
+import { Theme, T, Palette, Pending } from "../theme.slint";
+import { FileRow } from "../types.slint";
+
+// Config files: the tree on the left, the editor on the right.
+export component FilesTab inherits Rectangle {
+    // folder that is listed (empty = the whole instance)
+    in-out property <string> dir;
+    in property <[FileRow]> files;
+    in property <string> list-note;
+    in property <bool> busy;
+    in property <string> edit-path;
+    in-out property <string> edit-text;
+    in-out property <bool> edit-dirty;
+    in property <styled-text> edit-colored;
+    in property <string> edit-colored-source;
+    in property <{anchor: int, focus: int, serial: int}> edit-select;
+    in property <string> note;
+    in property <bool> note-error;
+    callback list();
+    callback open-file(string);
+    callback toggle-folder(string);
+    callback save-file();
+    callback download(string);
+    callback edit-text-changed();
+    // unsaved text would be lost by opening this file
+    callback ask-discard(file: string);
+
+    HorizontalLayout {
+        spacing: 8px;
+        padding-top: 4px;
+        VerticalLayout {
+            width: 320px;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 4px;
+                LineEdit {
+                    text <=> root.dir;
+                    placeholder-text: T.get("files.folder_hint");
+                    accepted => { root.list(); }
+                }
+                Button { text: T.get("files.list"); enabled: !root.busy; clicked => { root.list(); } }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                Button { text: T.get("files.download_file"); icon: Icons.download; enabled: root.edit-path != ""; clicked => { root.download("file"); } }
+                Button { text: T.get("files.download_folder"); icon: Icons.download; clicked => { root.download("folder"); } }
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                border-width: 1px;
+                border-color: Palette.border;
+                border-radius: Theme.radius;
+                background: Theme.field;
+                HorizontalLayout {
+                    padding: 5px;
+                    horizontal-stretch: 1;
+                    vertical-stretch: 1;
+                    sv4 := ListView {
+                        vertical-scrollbar-policy: always-off;
+                        for f in root.files: Rectangle {
+                            property <bool> pending: Pending.change(f.folder ? "folder" : "file", f.path) != "";
+                            height: 26px;
+                            background: !f.folder && f.path == root.edit-path ? Theme.selected : (fta.has-hover ? Theme.hover : transparent);
+                            fta := TouchArea {
+                                clicked => {
+                                    if (f.folder) {
+                                        root.toggle-folder(f.path);
+                                        return;
+                                    }
+                                    if (f.path == root.edit-path) {
+                                        return;
+                                    }
+                                    if (root.edit-dirty) {
+                                        root.ask-discard(f.path);
+                                    } else {
+                                        root.open-file(f.path);
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                padding-left: 6px + f.depth * 14px;
+                                padding-right: 6px;
+                                spacing: 4px;
+                                Rectangle {
+                                    width: 10px;
+                                    if f.folder: Path {
+                                        width: 8px;
+                                        height: 8px;
+                                        viewbox-width: 10;
+                                        viewbox-height: 10;
+                                        fill: Theme.muted;
+                                        commands: f.open ? "M 1 2 L 9 2 L 5 8 Z" : "M 2 1 L 8 5 L 2 9 Z";
+                                    }
+                                }
+                                Text { text: f.name; font-size: 12px; font-weight: f.folder || pending ? 600 : 400; color: pending ? Theme.warn : Palette.foreground; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
+                                if pending: Dot { width: 7px; height: 7px; background: Theme.warn; y: (parent.height - self.height) / 2; }
+                                Text { text: f.size; font-size: 11px; color: Palette.foreground.transparentize(40%); vertical-alignment: center; }
+                            }
+                        }
+                    }
+                    SideScrollBar {
+                        content-height: sv4.content-height;
+                        visible-height: sv4.visible-height;
+                        value <=> sv4.content-y;
+                    }
+                }
+            }
+            if root.list-note != "": Text {
+                text: root.list-note;
+                font-size: 11px;
+                wrap: word-wrap;
+                color: Palette.foreground.transparentize(30%);
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: root.edit-path == "" ? T.get("files.choose") : (root.edit-dirty ? root.edit-path + "  ●" : root.edit-path);
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                Button {
+                    text: T.get("common.reload");
+                    enabled: root.edit-path != "" && !root.busy;
+                    clicked => {
+                        if (root.edit-dirty) {
+                            root.ask-discard(root.edit-path);
+                        } else {
+                            root.open-file(root.edit-path);
+                        }
+                    }
+                }
+                Button {
+                    text: T.get("common.save");
+                    primary: true;
+                    enabled: root.edit-path != "" && root.edit-dirty && !root.busy;
+                    clicked => { root.save-file(); }
+                }
+            }
+            if root.edit-path != "" && Pending.change("file", root.edit-path) != "": Text {
+                text: T.get("pending.file_note");
+                font-size: 12px;
+                wrap: word-wrap;
+                color: Theme.warn;
+            }
+            CodeEditor {
+                select-request: root.edit-select;
+                vertical-stretch: 1;
+                text <=> root.edit-text;
+                enabled: root.edit-path != "";
+                colored: root.edit-colored;
+                colored-source: root.edit-colored-source;
+                edited => { root.edit-dirty = true; }
+                text-changed => { root.edit-text-changed(); }
+            }
+            Text {
+                text: root.note != "" ? root.note : T.get("files.redacted_note");
+                font-size: 11px;
+                wrap: word-wrap;
+                color: root.note-error ? Theme.error : Palette.foreground.transparentize(30%);
+            }
+        }
+    }
+}

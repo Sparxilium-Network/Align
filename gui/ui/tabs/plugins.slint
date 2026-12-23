@@ -1,0 +1,148 @@
+import { ListView } from "std-widgets.slint";
+import { Button, CheckBox, PendingChip } from "../controls/widgets.slint";
+import { Icons } from "../controls/icons.slint";
+import { SideScrollBar } from "../controls/scroll_bar.slint";
+import { Theme, T, Palette, Pending } from "../theme.slint";
+import { MarketState, Picture } from "../dialogs/market.slint";
+import { PluginRow } from "../dialogs/plugin_details.slint";
+
+// Installed plugins, and the ways to add and update them.
+export component PluginsTab inherits Rectangle {
+    in property <[PluginRow]> plugins;
+    in property <bool> busy;
+    callback open-dialog(string);
+    callback upload();
+    // a row was clicked
+    callback details(int);
+    callback open-config(plugin: string);
+    // "plugin-rollback" | "plugin-remove", plugin
+    callback confirm(action: string, plugin: string);
+
+    VerticalLayout {
+        spacing: 6px;
+        padding-top: 4px;
+        HorizontalLayout {
+            spacing: 6px;
+            Button { text: T.get("market.find"); icon: Icons.search; primary: true; enabled: !root.busy; clicked => { MarketState.show-cart = false; root.open-dialog("market"); } }
+            if MarketState.cart.length > 0: Button {
+                text: T.format("market.cart", ["count", MarketState.cart.length]);
+                icon: Icons.cart;
+                enabled: !root.busy;
+                clicked => { MarketState.show-cart = true; root.open-dialog("market"); }
+            }
+            Button { text: T.get("market.check"); icon: Icons.restart; enabled: !root.busy && !MarketState.busy; clicked => { MarketState.check-updates(); } }
+            if MarketState.updates > 0: Button {
+                text: T.format("market.update_all", ["count", MarketState.updates]);
+                primary: true;
+                enabled: !root.busy && !MarketState.busy;
+                clicked => {
+                    MarketState.back = "";
+                    MarketState.review-updates("");
+                }
+            }
+            Rectangle { }
+            Button { text: T.get("market.identify"); icon: Icons.fingerprint; small: true; enabled: !root.busy && !MarketState.busy; clicked => { MarketState.identify(); } }
+            Button { text: T.get("market.export"); icon: Icons.download; small: true; enabled: !root.busy; clicked => { root.open-dialog("export"); } }
+            Button { text: T.get("plugins.upload"); icon: Icons.upload; small: true; enabled: !root.busy; clicked => { root.upload(); } }
+        }
+        Text {
+            text: Pending.removed != "" ? T.format("pending.plugin_removed", ["plugins", Pending.removed]) : T.get("plugins.no_restart_note");
+            color: Pending.removed != "" ? Theme.warn : Palette.foreground.transparentize(35%);
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            sv3 := ListView {
+                vertical-scrollbar-policy: always-off;
+                vertical-stretch: 1;
+                for p[i] in root.plugins: Rectangle {
+                    property <string> pending: Pending.change("plugin", p.name);
+                    background: self.pending != "" ? Theme.warn.transparentize(86%) : transparent;
+                    if pending != "": Rectangle { x: 0; width: 3px; background: Theme.warn; }
+                    // Under the buttons: a click anywhere else on the row opens the details.
+                    open-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            MarketState.details(p.sha512);
+                            root.details(i);
+                        }
+                    }
+                    HorizontalLayout {
+                        padding: 4px;
+                        spacing: 6px;
+                        VerticalLayout {
+                            alignment: center;
+                            CheckBox { checked: p.enabled; enabled: !root.busy; toggled => { MarketState.set-enabled(p.name, self.checked); } }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Picture { size: 34px; letter: p.letter; picture: p.picture; has-picture: p.has-picture; opacity: p.enabled || pending != "" ? 1 : 0.55; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            min-width: 80px;
+                            opacity: p.enabled || pending != "" ? 1 : 0.55;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text { text: p.enabled ? p.name : T.format("plugins.disabled", ["plugin", p.name]); font-weight: 700; overflow: elide; vertical-alignment: center; color: open-ta.has-hover ? Theme.primary : Palette.foreground; }
+                                if pending != "": PendingChip {
+                                    text: pending == "added" ? T.get("pending.plugin_added") : pending == "disabled" ? T.get("pending.plugin_disabled") : T.get("pending.plugin_changed");
+                                }
+                                Rectangle { }
+                            }
+                            Text { text: p.file; font-size: 11px; overflow: elide; color: Palette.foreground.transparentize(35%); }
+                        }
+                        if p.update != "": Button {
+                            text: T.get("market.update");
+                            enabled: !root.busy && !MarketState.busy;
+                            clicked => {
+                                MarketState.back = "";
+                                MarketState.review-updates(p.sha512);
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            width: 120px;
+                            Text { text: p.version; overflow: elide; }
+                            Text { text: p.update != "" ? "→ " + p.update : p.origin; font-size: 11px; overflow: elide; color: p.update != "" ? Theme.ok : Palette.foreground.transparentize(35%); }
+                        }
+                        Button {
+                            text: T.get("plugins.config");
+                            icon: Icons.folder;
+                            small: true;
+                            clicked => { root.open-config(p.name); }
+                        }
+                        Button {
+                            text: T.get("plugins.rollback");
+                            icon: Icons.undo;
+                            small: true;
+                            enabled: !root.busy && p.backups > 0;
+                            clicked => { root.confirm("plugin-rollback", p.name); }
+                        }
+                        Button {
+                            text: T.get("plugins.remove");
+                            icon: Icons.trash;
+                            small: true;
+                            danger: true;
+                            enabled: !root.busy;
+                            clicked => { root.confirm("plugin-remove", p.name); }
+                        }
+                    }
+                }
+            }
+            SideScrollBar {
+                content-height: sv3.content-height;
+                visible-height: sv3.visible-height;
+                value <=> sv3.content-y;
+            }
+        }
+        if root.plugins.length == 0: Text {
+            text: T.get("plugins.empty");
+            color: Palette.foreground.transparentize(35%);
+            horizontal-alignment: center;
+        }
+    }
+}

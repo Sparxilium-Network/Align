@@ -1,0 +1,150 @@
+import { ListView } from "std-widgets.slint";
+import { Button, Dot, PendingChip } from "controls/widgets.slint";
+import { Icon, Icons } from "controls/icons.slint";
+import { SideScrollBar } from "controls/scroll_bar.slint";
+import { Theme, T } from "theme.slint";
+import { InstRow } from "types.slint";
+
+// The sources and their instances, left in the main window.
+export component InstanceList inherits Rectangle {
+    in property <[InstRow]> instances;
+    // key of the selected instance
+    in property <string> selected;
+    in property <bool> can-create;
+    callback toggle-source(string);
+    callback pick(key: string, name: string);
+    callback create();
+
+    width: 370px;
+    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.border; }
+    VerticalLayout {
+        padding: 6px;
+        padding-top: 4px;
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            vertical-stretch: 1;
+            sv1 := ListView {
+                vertical-scrollbar-policy: always-off;
+                for inst in root.instances: Rectangle {
+                    property <bool> item: !inst.header && !inst.empty;
+                    height: inst.header ? 36px : inst.empty ? 28px : Theme.soft ? 58px : 54px;
+                    card := Rectangle {
+                        visible: item;
+                        y: Theme.soft ? 3px : 1px;
+                        height: parent.height - 2 * self.y;
+                        border-radius: Theme.radius;
+                        border-width: 1px;
+                        border-color: inst.key == root.selected ? Theme.selected-border : transparent;
+                        background: inst.key == root.selected ? Theme.selected : Theme.soft ? Theme.panel : transparent;
+                    }
+                    Rectangle {
+                        visible: ta.has-hover && !inst.empty && inst.key != root.selected;
+                        y: card.y;
+                        height: card.height;
+                        border-radius: Theme.radius;
+                        background: Theme.hover;
+                    }
+                    ta := TouchArea {
+                        clicked => {
+                            if (inst.header) {
+                                root.toggle-source(inst.key);
+                                return;
+                            }
+                            if (inst.empty || inst.key == root.selected) {
+                                return;
+                            }
+                            root.pick(inst.key, inst.name);
+                        }
+                    }
+                    // A source: fold arrow, connection dot, name and state.
+                    if inst.header: HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 6px;
+                        Rectangle {
+                            width: 12px;
+                            Path {
+                                width: 10px;
+                                height: 10px;
+                                viewbox-width: 10;
+                                viewbox-height: 10;
+                                fill: Theme.muted;
+                                commands: inst.folded ? "M 2 1 L 8 5 L 2 9 Z" : "M 1 2 L 9 2 L 5 8 Z";
+                            }
+                        }
+                        Dot { background: inst.status-color; y: (parent.height - self.height) / 2; }
+                        Text { text: inst.name; font-weight: 700; vertical-alignment: center; overflow: elide; max-width: 170px; }
+                        Text { text: inst.status; font-size: 11px; color: Theme.muted; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                    }
+                    if inst.empty: Text {
+                        x: 30px;
+                        text: inst.status;
+                        font-size: 11px;
+                        color: Theme.muted;
+                        vertical-alignment: center;
+                    }
+                    if item: HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 14px;
+                        spacing: 11px;
+                        VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: 32px;
+                                height: 32px;
+                                border-radius: Theme.soft ? 16px : 6px;
+                                background: Theme.tile(inst.software);
+                                Icon { commands: Icons.software(inst.software); color: Theme.tile-text(inst.software); size: 18px; }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Text { text: inst.name; overflow: elide; font-weight: 600; vertical-alignment: center; }
+                                if inst.pending > 0: PendingChip { text: T.format("pending.count", ["count", inst.pending]); }
+                                Rectangle { }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                if inst.software != "": Text { text: inst.software + " " + inst.software-version; font-size: 11px; color: Theme.muted; }
+                                Text { text: inst.status; font-size: 11px; color: inst.status-color; overflow: elide; horizontal-stretch: 1; }
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Text { text: inst.players == "-" ? "" : T.format("list.players_count", ["count", inst.players]); font-size: 12px; font-weight: 600; horizontal-alignment: right; }
+                            Text { text: inst.cpu == "-" ? "" : "CPU " + inst.cpu + " · " + inst.mem; font-size: 11px; color: Theme.muted; horizontal-alignment: right; }
+                        }
+                        Dot { width: 8px; height: 8px; background: inst.status-color; y: (parent.height - self.height) / 2; }
+                    }
+                }
+            }
+            SideScrollBar {
+                content-height: sv1.content-height;
+                visible-height: sv1.visible-height;
+                value <=> sv1.content-y;
+            }
+        }
+        if root.instances.length == 0: Text {
+            text: T.get("list.no_sources");
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            vertical-stretch: 1;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            padding: 6px;
+            Button {
+                text: T.get("list.new_instance");
+                icon: Icons.plus;
+                horizontal-stretch: 1;
+                enabled: root.can-create;
+                clicked => { root.create(); }
+            }
+        }
+    }
+}

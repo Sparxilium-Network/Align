@@ -1,0 +1,72 @@
+// Rows and values the main window gets from Rust.
+
+export struct InstRow {
+    // "<source id>/<name>"; a source header row has the source id
+    key: string,
+    name: string,
+    // the source's name (shown with the selected instance)
+    source: string,
+    // a source's row: name, connection state (status), folded or not
+    header: bool,
+    folded: bool,
+    // "no instances" under a connected source
+    empty: bool,
+    // "Paper", "Folia" or "Velocity" (icon; empty when unknown) and its version
+    software: string,
+    software-version: string,
+    status: string,
+    status-color: color,
+    players: string,
+    cpu: string,
+    mem: string,
+    // changes waiting for a restart
+    pending: int,
+}
+
+export struct Fact {
+    key: string,
+    value: string,
+}
+
+export struct PropRow {
+    key: string,
+    value: string,
+    // not in the file (server default)
+    unset: bool,
+    // 0 on/off, 1 choice, 2 number, 3 text
+    kind: int,
+    options: [string],
+    // allowed range of a number
+    hint: string,
+    // only applies to a newly generated world
+    new-world: bool,
+    desc: string,
+}
+
+// A file or, in the tree, a folder (`path` is relative to the instance folder)
+export struct FileRow {
+    path: string,
+    name: string,
+    size: string,
+    depth: int,
+    folder: bool,
+    open: bool,
+}
+
+export struct LogLine {
+    text: string,
+    // 0 normal, 1 warning, 2 error, 3 command echo
+    level: int,
+}
+
+export struct Chart {
+    title: string,
+    now: string,
+    // SVG path commands in a 120 x 100 box (y = 0 is the top)
+    path: string,
+    // optional second line (e.g. the -Xmx limit)
+    limit-path: string,
+    top: string,
+    bottom: string,
+    line-color: color,
+}

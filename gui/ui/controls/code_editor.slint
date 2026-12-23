@@ -8,7 +8,7 @@
 // an IME composition is open, the input draws its own text until Rust has made new colors.
 import { ScrollView } from "std-widgets.slint";
 import { SideScrollBar } from "scroll_bar.slint";
-import { T, Theme, Palette } from "theme.slint";
+import { T, Theme, Palette } from "../theme.slint";
 
 export component CodeEditor inherits Rectangle {
     in-out property <string> text <=> ti.text;

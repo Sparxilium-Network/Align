@@ -1,0 +1,63 @@
+import { Button, LineEdit, CheckBox } from "../controls/widgets.slint";
+import { Icons } from "../controls/icons.slint";
+import { LogView } from "../controls/log_view.slint";
+import { T, Palette } from "../theme.slint";
+
+// Log of the server and the command line below it.
+export component ConsoleTab inherits Rectangle {
+    in property <string> status;
+    in property <styled-text> log-text;
+    in property <int> log-serial;
+    in-out property <bool> follow-log;
+    callback prefs-changed();
+    callback clear-transcript();
+    callback send-command(string);
+
+    VerticalLayout {
+        spacing: 4px;
+        padding-top: 4px;
+        log := LogView {
+            vertical-stretch: 1;
+            text: root.log-text;
+            serial: root.log-serial;
+            follow: root.follow-log;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            CheckBox { text: T.get("console.follow_log"); checked <=> root.follow-log; toggled => { root.prefs-changed(); } }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: log.held ? T.get("console.held") : T.get("console.select_hint");
+                color: Palette.foreground.transparentize(0.4);
+                font-size: 11px;
+                vertical-alignment: center;
+            }
+            Button { text: T.get("console.copy"); icon: Icons.copy; enabled: log.has-selection; clicked => { log.copy(); } }
+            Button { text: T.get("console.clear"); clicked => { root.clear-transcript(); } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Text { text: ">"; font-family: "Consolas"; vertical-alignment: center; }
+            cmd := LineEdit {
+                placeholder-text: root.status == "running" ? T.get("console.input_hint") : T.get("console.needs_running");
+                enabled: root.status == "running";
+                accepted(text) => {
+                    if (text != "") {
+                        root.send-command(text);
+                        self.text = "";
+                    }
+                }
+            }
+            Button {
+                text: T.get("console.send");
+                icon: Icons.send;
+                primary: true;
+                enabled: root.status == "running" && cmd.text != "";
+                clicked => {
+                    root.send-command(cmd.text);
+                    cmd.text = "";
+                }
+            }
+        }
+    }
+}

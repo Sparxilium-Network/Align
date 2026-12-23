@@ -5,7 +5,7 @@
 //         sv := ListView { vertical-scrollbar-policy: always-off; ... }
 //         SideScrollBar { content-height: sv.content-height; visible-height: sv.visible-height; value <=> sv.content-y; }
 //     }
-import { Palette } from "theme.slint";
+import { Palette } from "../theme.slint";
 
 export component SideScrollBar inherits Rectangle {
     in property <length> content-height;

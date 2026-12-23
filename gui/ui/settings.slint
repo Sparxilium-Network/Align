@@ -2,10 +2,10 @@
 // source for Connection (0) and Core jars (1); Preferences (2), About (3).
 // Its state is the SettingsState global, so Rust sets it on the main window.
 import { ScrollView, ListView } from "std-widgets.slint";
-import { Button, LineEdit, ComboBox, CheckBox, Palette } from "widgets.slint";
-import { Icons } from "icons.slint";
+import { Button, LineEdit, ComboBox, CheckBox, Palette } from "controls/widgets.slint";
+import { Icons } from "controls/icons.slint";
 import { Theme, AppearanceSync, T } from "theme.slint";
-import { SideScrollBar } from "scroll_bar.slint";
+import { SideScrollBar } from "controls/scroll_bar.slint";
 
 export struct SourceRow {
     id: string,

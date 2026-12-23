@@ -1,0 +1,94 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, T, Palette } from "../theme.slint";
+import { SideScrollBar } from "scroll_bar.slint";
+
+// The log as styled text (colors from the app); keeps the end in view while `follow` is set and
+// the user has not scrolled up. Scrolling back to the end follows again.
+// Text can be selected with the mouse like in a text field (across lines); Ctrl+C, Ctrl+A, the
+// context menu or `copy()` copy it. While something is selected new text is held back, so the
+// selection stays on the text it was made on; it is shown once the selection is gone.
+export component LogView inherits Rectangle {
+    in property <styled-text> text;
+    in property <int> serial;
+    in property <bool> follow: true;
+    out property <bool> has-selection: st.has-selection;
+    // newer text is waiting until the selection is cleared
+    out property <bool> held;
+    background: Theme.field;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    property <styled-text> shown;
+    // false after the user scrolled away from the end
+    property <bool> pinned: true;
+    function at-end() -> bool {
+        return sv.content-y <= sv.visible-height - sv.content-height + 4px;
+    }
+    function to-end() {
+        if (root.follow && root.pinned) {
+            sv.content-y = min(0px, sv.visible-height - sv.content-height);
+        }
+    }
+    public function copy() { st.copy(); }
+    public function select-all() { st.select-all(); }
+    init => { root.shown = root.text; }
+    changed serial => {
+        if (st.has-selection) {
+            root.held = true;
+        } else {
+            root.shown = root.text;
+        }
+    }
+    changed follow => {
+        root.pinned = true;
+        root.to-end();
+    }
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: T.get("console.copy");
+                enabled: st.has-selection;
+                activated => { st.copy(); }
+            }
+            MenuItem {
+                title: T.get("console.select_all");
+                activated => { st.select-all(); }
+            }
+        }
+        HorizontalLayout {
+            padding: 8px;
+            padding-left: 12px;
+            padding-right: 4px;
+            sv := ScrollView {
+                vertical-scrollbar-policy: always-off;
+                // A mouse drag selects text instead of panning; the wheel still scrolls.
+                mouse-drag-pan-enabled: false;
+                scrolled => { root.pinned = root.at-end(); }
+                // The new height is known only after the text is laid out.
+                changed content-height => { root.to-end(); }
+                changed visible-height => { root.to-end(); }
+                VerticalLayout {
+                    st := StyledText {
+                        text: root.shown;
+                        selectable: true;
+                        default-color: Palette.foreground;
+                        default-font-family: "Consolas";
+                        default-font-size: 12px;
+                        changed has-selection => {
+                            if (!self.has-selection && root.held) {
+                                root.held = false;
+                                root.shown = root.text;
+                            }
+                        }
+                    }
+                }
+            }
+            SideScrollBar {
+                content-height: sv.content-height;
+                visible-height: sv.visible-height;
+                value <=> sv.content-y;
+                scrolled => { root.pinned = root.at-end(); }
+            }
+        }
+    }
+}

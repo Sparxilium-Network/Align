@@ -1,6 +1,6 @@
 // Title bar of the frameless main window: icon, view switch (servers / settings), drag area,
 // minimize / maximize / close.
-import { Theme, WindowCtl, T, Palette } from "theme.slint";
+import { Theme, WindowCtl, T, Palette } from "../theme.slint";
 import { Icon, Icons } from "icons.slint";
 
 // Switch between the main view and the settings, as a tab with an icon and a label.
@@ -76,7 +76,7 @@ export component TitleBar inherits Rectangle {
             Image {
                 width: 18px;
                 height: 18px;
-                source: @image-url("../assets/icons/align-256.png");
+                source: @image-url("../../assets/icons/align-256.png");
             }
         }
         VerticalLayout {

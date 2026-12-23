@@ -1,0 +1,82 @@
+import { Button, LineEdit, CheckBox, ComboBox, DialogFrame, Warning } from "../controls/widgets.slint";
+import { T, Palette } from "../theme.slint";
+
+// A new instance.
+export component CreateDialog inherits DialogFrame {
+    // connected sources it can go to
+    in property <[string]> source-ids;
+    in property <[string]> source-names;
+    in-out property <int> source;
+    in property <[string]> core-names;
+    in property <bool> busy;
+    in property <string> error;
+    in-out property <string> name;
+    in-out property <int> core;
+    in-out property <string> memory;
+    in-out property <string> port;
+    in-out property <int> java;
+    in-out property <bool> autostart;
+    callback source-changed(string);
+    // see AppWindow.create-instance
+    callback create(string, string, string, string, string, bool, string);
+    callback close();
+
+    box-width: 520px;
+    Text { text: T.get("create.title"); font-size: 16px; font-weight: 700; }
+    GridLayout {
+        spacing: 8px;
+        Row {
+            Text { text: T.get("create.source"); vertical-alignment: center; }
+            ComboBox {
+                model: root.source-names;
+                current-index <=> root.source;
+                enabled: !root.busy;
+                selected => { root.source-changed(root.source-ids[self.current-index]); }
+            }
+        }
+        Row {
+            Text { text: T.get("common.name"); vertical-alignment: center; }
+            LineEdit { text <=> root.name; placeholder-text: T.get("create.name_hint"); }
+        }
+        Row {
+            Text { text: T.get("create.core_jar"); vertical-alignment: center; }
+            ComboBox { model: root.core-names; current-index <=> root.core; }
+        }
+        Row {
+            Text { text: T.get("list.memory"); vertical-alignment: center; }
+            LineEdit { text <=> root.memory; placeholder-text: "2G, 1536M"; }
+        }
+        Row {
+            Text { text: T.get("create.port"); vertical-alignment: center; }
+            LineEdit { text <=> root.port; placeholder-text: T.get("create.port_hint"); }
+        }
+        Row {
+            Text { text: "Java"; vertical-alignment: center; }
+            ComboBox { model: [T.get("create.java_auto"), "8", "11", "17", "21", "25"]; current-index <=> root.java; }
+        }
+    }
+    CheckBox { text: T.get("create.autostart"); checked <=> root.autostart; }
+    if root.core-names.length == 0: Warning { text: T.get("create.no_core_jar"); }
+    if root.error != "": Warning { text: root.error; }
+    Text {
+        text: root.busy ? T.get("create.creating") : T.get("create.note");
+        wrap: word-wrap;
+        font-size: 11px;
+        color: Palette.foreground.transparentize(30%);
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: T.get("common.cancel"); enabled: !root.busy; clicked => { root.close(); } }
+        Button {
+            text: T.get("create.button");
+            primary: true;
+            enabled: !root.busy && root.source < root.source-ids.length && root.name != "" && root.core >= 0 && root.memory != "";
+            clicked => {
+                root.create(root.source-ids[root.source], root.name, root.core-names[root.core], root.memory,
+                    root.port, root.autostart,
+                    root.java == 0 ? "" : ["", "8", "11", "17", "21", "25"][root.java]);
+            }
+        }
+    }
+}
