@@ -11,6 +11,8 @@ export { Theme, WindowCtl, T, Pending }
 export { SettingsState, CoreJarRow, SourceRow } from "settings.slint";
 import { SettingsPage, SettingsState } from "settings.slint";
 export { MarketState, MarketRow, CartRow, PlanRow } from "market.slint";
+export { UploadState, ReplaceRow } from "upload.slint";
+import { ReplaceDialog } from "upload.slint";
 import { MarketState, MarketDialog, PlanDialog, ExportDialog } from "market.slint";
 
 export struct InstRow {
@@ -333,7 +335,7 @@ export component AppWindow inherits Window {
     in property <string> props-note;
     in property <bool> props-note-error;
 
-    // dialogs: "" | "create" | "world-reset" | "delete" | "market" | "plan" | "export"
+    // dialogs: "" | "create" | "world-reset" | "delete" | "market" | "plan" | "export" | "replace"
     in-out property <string> dialog;
     in-out property <string> typed-name;
     // connected sources a new instance can go to
@@ -1282,6 +1284,7 @@ export component AppWindow inherits Window {
             MarketState.apply();
         }
     }
+    if root.dialog == "replace": ReplaceDialog { close => { root.dialog = ""; } }
     if root.dialog == "export": ExportDialog { instance: root.selected-name; close => { root.dialog = ""; } }
 
     // ---------------------------------------------------------- reset world

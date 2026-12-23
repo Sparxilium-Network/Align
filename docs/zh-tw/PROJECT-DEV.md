@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`f270c78`
+> 最後修改：2026-12-23 ｜ 基於 commit：`1030c46`
 
 [English](../PROJECT-DEV.md)
 
@@ -52,6 +52,10 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
   - 選的插件共用依賴；依賴若也在購物車裡，以選的版本為準，不取最新版。
   - 無法規劃的插件會略過，並在檢視畫面列出。裝好的會移出購物車，其餘留著。
   - 購物車裡已有另一個網站的同名插件時會先詢問：改用新的，或仍要兩個都加入。之後若發現兩個 jar 其實是同一個插件，會在做任何變更前停止安裝。
+- **手動上傳 jar。**
+  - 一次可以選多個。全部上傳後，先依 jar 內的插件名稱和已安裝的插件比對，這時還不會有任何變更。
+  - 其中有檔案不是插件，或有兩個 jar 是同一個插件，就停止上傳。
+  - 會取代已安裝的 jar 時，GUI 列出要刪除和換上的檔名，等使用者決定。被取代的 jar 由 agent 留作備份。
 - **以 rename 匯入。**
   - `align-import.sh` 以 root 在主機上執行，先確認伺服器沒在跑，再用 `rename(2)` 把資料夾搬到 `/srv/align/instances/<name>`。跨檔案系統時會以 EXDEV 失敗，不會偷偷改成複製。
   - 接著在容器內執行 `align-agent adopt <name>`，寫入 `meta/<name>.json`。
@@ -96,6 +100,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `ui/theme.slint` | 兩種風格的顏色、圓角與尺寸，各有深色與淺色 |
 | `ui/widgets.slint`、`ui/icons.slint` | 按鈕、輸入框、下拉選單、分頁；線條圖示 |
 | `ui/app.slint`、`ui/settings.slint` | 主視窗；設定頁 |
+| `ui/upload.slint` | 上傳的 jar 取代已安裝的插件前的確認對話框 |
 | `ui/market.slint` | 尋找插件、檢視安裝內容、匯出對話框 |
 | `ui/title_bar.slint`、`ui/scroll_bar.slint`、`ui/code_editor.slint` | 標題列；固定顯示的捲軸；設定檔編輯器 |
 | `assets/` | 圖示與字型，見 [gui/assets/README.zh-TW.md](../../gui/assets/README.zh-TW.md) |

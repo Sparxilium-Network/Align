@@ -12,6 +12,7 @@ use crate::{
     market::{api::{Project, Release, TargetEnvironment}, images::Pixels, links::Links, plan::{Choice, Plan}},
     msg::split_key,
     ssh::{Client, Handle},
+    worker::plugins::Ready,
     view,
 };
 
@@ -155,6 +156,10 @@ pub struct Plugins {
     /// `plugin_list` of the selected instance.
     pub list: Value,
     pub busy: bool,
+    /// Instance and jars that would replace installed ones, waiting for the user's answer.
+    pub uploaded: Option<(String, Vec<Ready>)>,
+    /// Show the question; pushed once.
+    pub ask: bool,
 }
 
 /// The dialog to find plugins, the plan under review and the updates found.

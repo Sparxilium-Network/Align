@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-23 | Base commit: `f270c78`
+> Last modified: 2026-12-23 | Base commit: `1030c46`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -53,6 +53,11 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
   left out and named in the review; what was installed leaves the cart, the rest stays. Adding a
   plugin whose name is already there from the other site asks first: replace it, or add both
   anyway. If two jars then turn out to hold the same plugin, the install stops before any change.
+- **Uploading jars by hand.** Several jars can be picked at once. All are uploaded and compared
+  with the installed plugins (by the name inside the jar) before anything changes; one that is not
+  a plugin, or two jars of the same plugin, stops the upload. If any would replace an installed
+  jar, the GUI lists the files to delete and their replacements and waits for an answer. The agent
+  keeps every replaced jar as a backup.
 - **Import by rename.** `align-import.sh` runs on the host as root, checks the server is not
   running, and renames the folder into `/srv/align/instances/<name>` with `rename(2)` (so it
   fails with EXDEV instead of copying across filesystems). Then it runs
@@ -98,6 +103,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `ui/theme.slint` | Colors, radii and sizes of both skins, dark and light |
 | `ui/widgets.slint`, `ui/icons.slint` | Buttons, fields, dropdowns, tabs; line icons |
 | `ui/app.slint`, `ui/settings.slint` | The main window; the settings page |
+| `ui/upload.slint` | The question before uploaded jars replace installed ones |
 | `ui/market.slint` | Finding plugins, the install review, the export dialog |
 | `ui/title_bar.slint`, `ui/scroll_bar.slint`, `ui/code_editor.slint` | Title bar; always-visible scroll bar; config editor |
 | `assets/` | Icon and font, see [gui/assets/README.md](../gui/assets/README.md) |

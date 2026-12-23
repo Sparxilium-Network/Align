@@ -176,7 +176,10 @@ fn steps(select: Option<String>) -> Vec<Step> {
         v.push(run(|ui, _| ui.set_confirm_action("".into())));
         // ALIGN_GUI_CAPTURE_PLUGIN=<jar>: upload it twice (the second makes a backup), roll
         // back, then remove it, through the same callbacks as the buttons.
-        if let Ok(jar) = std::env::var("ALIGN_GUI_CAPTURE_PLUGIN") {
+        // With ALIGN_GUI_CAPTURE_INPUT the steps upload it themselves (several paths work too).
+        if let Ok(jar) = std::env::var("ALIGN_GUI_CAPTURE_PLUGIN")
+            && std::env::var_os("ALIGN_GUI_CAPTURE_INPUT").is_none()
+        {
             v.extend(plugin_steps(&jar));
         }
         // ALIGN_GUI_CAPTURE_EDIT=<path>: list, open, change and save a config file.
@@ -300,6 +303,12 @@ fn plugin_steps(jar: &str) -> Vec<Step> {
     v.extend((0..4).map(|_| Step::Wait));
     v.push(Step::SaveMain("main-plugin-uploaded.png"));
     v.push(run(|ui, _| ui.invoke_upload_plugin()));
+    v.extend((0..4).map(|_| Step::Wait));
+    v.push(Step::SaveMain("main-plugin-replace-dialog.png"));
+    v.push(run(|ui, _| {
+        ui.set_dialog("".into());
+        ui.global::<crate::UploadState>().invoke_decide("all".into());
+    }));
     v.extend((0..4).map(|_| Step::Wait));
     v.push(Step::SaveMain("main-plugin-redeployed.png"));
     v.push(run(move |ui, _| {

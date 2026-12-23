@@ -7,7 +7,7 @@ mod files;
 mod instances;
 pub mod cart;
 pub mod market;
-mod plugins;
+pub mod plugins;
 mod props;
 mod sources;
 
@@ -84,7 +84,8 @@ fn handle_cmd(st: &mut State, cmd: Cmd, ev: &Events) {
         Cmd::Console(key, command) => console::send(st, ev, key, command),
         Cmd::ClearTranscript(key) => console::clear(st, key),
         Cmd::Dark(dark) => console::set_dark(st, dark),
-        Cmd::PluginUpload(key, path) => plugins::upload(st, ev, key, path),
+        Cmd::PluginUpload(key, paths) => plugins::upload(st, ev, key, paths),
+        Cmd::PluginDecide(answer) => plugins::decide(st, ev, &answer),
         Cmd::Market(c) => market::command(st, ev, c),
         Cmd::PluginOp(key, op, plugin) => plugins::op(st, ev, key, op, plugin),
         Cmd::FilesLoad(key, dir) => files::load(st, ev, key, dir),
@@ -112,6 +113,7 @@ fn handle_event(st: &mut State, ev: Event, tx: &Events) {
         Event::ActionDone(msg) => instances::action_done(st, msg),
         Event::Deleted(key, r) => instances::deleted(st, key, r),
         Event::ConsoleDone(key, id, r) => console::done(st, key, id, r),
+        Event::PluginsUploaded(key, r) => plugins::uploaded(st, tx, key, r),
         Event::PluginDone(r) => plugins::done(st, r),
         Event::Market(e) => market::event(st, tx, e),
         Event::Files(key, dir, r) => files::loaded(st, key, dir, r),

@@ -1,0 +1,56 @@
+// The question before uploaded jars take the place of installed ones.
+import { ListView } from "std-widgets.slint";
+import { Button, DialogFrame } from "widgets.slint";
+import { Theme, T } from "theme.slint";
+import { SideScrollBar } from "scroll_bar.slint";
+
+export struct ReplaceRow {
+    plugin: string,
+    // file name and version
+    old: string,
+    new: string,
+}
+
+export global UploadState {
+    // the instance the jars are for
+    in property <string> instance;
+    in property <[ReplaceRow]> rows;
+    // files of plugins that are not installed yet
+    in property <string> fresh;
+    // "all" | "new" (leave the installed ones alone) | "cancel"
+    callback decide(string);
+}
+
+export component ReplaceDialog inherits DialogFrame {
+    callback close();
+    box-width: 620px;
+    Text { text: T.format("upload.replace_title", ["name", UploadState.instance]); font-size: 16px; font-weight: 700; wrap: word-wrap; }
+    HorizontalLayout {
+        height: min(288px, UploadState.rows.length * 72px);
+        rv := ListView {
+            vertical-scrollbar-policy: always-off;
+            for r in UploadState.rows: VerticalLayout {
+                height: 72px;
+                alignment: center;
+                spacing: 2px;
+                Text { text: r.plugin; font-weight: 700; overflow: elide; }
+                Text { text: T.format("upload.replace_old", ["file", r.old]); color: Theme.error; font-size: 12px; overflow: elide; }
+                Text { text: T.format("upload.replace_new", ["file", r.new]); font-size: 12px; overflow: elide; }
+            }
+        }
+        SideScrollBar {
+            content-height: rv.content-height;
+            visible-height: rv.visible-height;
+            value <=> rv.content-y;
+        }
+    }
+    if UploadState.fresh != "": Text { text: T.format("upload.fresh", ["files", UploadState.fresh]); wrap: word-wrap; }
+    Text { text: T.get("upload.replace_note"); wrap: word-wrap; color: Theme.muted; font-size: 12px; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: T.get("common.cancel"); clicked => { root.close(); UploadState.decide("cancel"); } }
+        if UploadState.fresh != "": Button { text: T.get("upload.only_new"); clicked => { root.close(); UploadState.decide("new"); } }
+        Button { text: T.get("upload.replace"); primary: true; danger: true; clicked => { root.close(); UploadState.decide("all"); } }
+    }
+}

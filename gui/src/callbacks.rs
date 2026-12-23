@@ -7,7 +7,7 @@ use slint::{ComponentHandle, Model, SharedString};
 use tokio::sync::mpsc;
 
 use crate::{
-    AppWindow, FileRow, MarketState,
+    AppWindow, FileRow, MarketState, UploadState,
     config::{self, Settings},
     highlight,
     i18n::{tr, trf},
@@ -87,19 +87,23 @@ fn plugins(ui: &AppWindow, tx: &Cmds) {
     ui.on_upload_plugin(move || {
         let ui = w.unwrap();
         let key = ui.get_selected().to_string();
-        // The capture run picks its jar without a dialog.
+        // The capture run picks its jars without a dialog.
         #[cfg(feature = "capture")]
         if let Some(jar) = std::env::var_os("ALIGN_GUI_CAPTURE_PLUGIN") {
-            let _ = t.send(Cmd::PluginUpload(key, jar.into()));
+            let _ = t.send(Cmd::PluginUpload(key, std::env::split_paths(&jar).collect()));
             return;
         }
         let picked = rfd::FileDialog::new()
             .set_title(trf("plugins.upload_dialog", &[("name", &ui.get_selected_name())]))
             .add_filter("Plugin (.jar)", &["jar"])
-            .pick_file();
-        if let Some(path) = picked {
-            let _ = t.send(Cmd::PluginUpload(key, path));
+            .pick_files();
+        if let Some(paths) = picked.filter(|p| !p.is_empty()) {
+            let _ = t.send(Cmd::PluginUpload(key, paths));
         }
+    });
+    let t = tx.clone();
+    ui.global::<UploadState>().on_decide(move |answer| {
+        let _ = t.send(Cmd::PluginDecide(answer.into()));
     });
     let (t, w) = (tx.clone(), ui.as_weak());
     ui.on_plugin_op(move |op, plugin| {

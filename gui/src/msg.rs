@@ -7,7 +7,10 @@ use tokio::sync::mpsc;
 
 use crate::{
     ssh::{Client, ConnectError},
-    worker::market::{MarketCmd, MarketEvent},
+    worker::{
+        market::{MarketCmd, MarketEvent},
+        plugins::Ready,
+    },
 };
 
 /// Where the worker's background calls send their results.
@@ -66,8 +69,10 @@ pub enum Cmd {
     Repaint,
     /// The window switched between the dark and light palette (console colors depend on it).
     Dark(bool),
-    /// Upload a jar and deploy it to the instance (never restarts).
-    PluginUpload(String, PathBuf),
+    /// Upload jars for the instance; asks before any of them replaces an installed one.
+    PluginUpload(String, Vec<PathBuf>),
+    /// The answer to that question: "all" | "new" | "cancel"
+    PluginDecide(String),
     /// Plugins from the sites, and turning plugins on and off.
     Market(MarketCmd),
     /// instance, "remove" | "rollback", plugin
@@ -103,6 +108,8 @@ pub enum Event {
     ActionDone(String),
     /// Instance, command id, result.
     ConsoleDone(String, u64, Result<String, String>),
+    /// instance, the uploaded jars
+    PluginsUploaded(String, Result<Vec<Ready>, String>),
     PluginDone(Result<String, String>),
     Market(MarketEvent),
     /// instance, folder, file_list reply

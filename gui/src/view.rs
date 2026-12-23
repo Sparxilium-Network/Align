@@ -183,11 +183,14 @@ pub fn fmt_date(millis: i64) -> String {
 }
 
 /// Status line after `plugin_deploy` (always without restart).
-pub fn deploy_summary(name: &str, v: &Value) -> String {
-    let plugin = v["plugin"].as_str().unwrap_or("?");
-    let version = v["version"].as_str().unwrap_or("");
-    let mut t = trf("plugins.deployed", &[("plugin", &plugin), ("version", &version), ("name", &name)]);
-    let replaced: Vec<&str> = v["replaced"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+pub fn deploy_summary(name: &str, done: &[Value]) -> String {
+    if done.is_empty() {
+        return String::new();
+    }
+    let text = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
+    let plugins: Vec<String> = done.iter().map(|v| format!("{} {}", text(v, "plugin"), text(v, "version")).trim().to_string()).collect();
+    let mut t = trf("plugins.deployed", &[("plugins", &plugins.join(", ")), ("name", &name)]);
+    let replaced: Vec<&str> = done.iter().flat_map(|v| v["replaced"].as_array().into_iter().flatten()).filter_map(Value::as_str).collect();
     if !replaced.is_empty() {
         t.push(' ');
         t.push_str(&trf("plugins.replaced", &[("files", &replaced.join(", "))]));

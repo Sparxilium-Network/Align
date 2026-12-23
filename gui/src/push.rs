@@ -4,7 +4,7 @@ use serde_json::Value;
 use slint::{ComponentHandle, Model, SharedString, Weak};
 
 use crate::{
-    AppWindow, CartRow, InstRow, MarketRow, MarketState, PlanRow, SettingsState, SourceRow, highlight, i18n,
+    AppWindow, CartRow, InstRow, MarketRow, MarketState, PlanRow, ReplaceRow, SettingsState, SourceRow, UploadState, highlight, i18n,
     i18n::{tr, trf},
     market::{api::{Confidence, Project}, plan::Plan},
     model,
@@ -148,11 +148,33 @@ fn core_jars(st: &mut State) -> Part {
     })
 }
 
-fn plugins(st: &State) -> Part {
+fn plugins(st: &mut State) -> Part {
+    let ask = std::mem::take(&mut st.plugins.ask);
+    let question = st.plugins.uploaded.as_ref().filter(|_| ask).map(|(key, jars)| {
+        let file = |f: &str, v: &str| if v.is_empty() { f.to_string() } else { format!("{f} ({v})") };
+        let rows: Vec<ReplaceRow> = jars
+            .iter()
+            .filter(|j| !j.old.is_empty())
+            .map(|j| ReplaceRow {
+                plugin: j.plugin.as_str().into(),
+                old: j.old.iter().map(|(f, v)| file(f, v)).collect::<Vec<_>>().join(", ").into(),
+                new: file(&j.file, &j.version).into(),
+            })
+            .collect();
+        let fresh: Vec<&str> = jars.iter().filter(|j| j.old.is_empty()).map(|j| j.file.as_str()).collect();
+        (split_key(key).1.to_string(), rows, fresh.join(", "))
+    });
     let (rows, busy) = (view::plugin_rows(&crate::worker::market::annotated(st)), st.plugins.busy);
     Box::new(move |ui| {
         ui.set_plugins(model(rows));
         ui.set_plugin_busy(busy);
+        if let Some((name, rows, fresh)) = question {
+            let g = ui.global::<UploadState>();
+            g.set_instance(name.into());
+            g.set_rows(model(rows));
+            g.set_fresh(fresh.into());
+            ui.set_dialog("replace".into());
+        }
     })
 }
 
