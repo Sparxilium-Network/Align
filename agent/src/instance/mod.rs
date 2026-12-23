@@ -112,6 +112,17 @@ pub struct Instance {
     meta: Mutex<InstanceMeta>,
     rt: Mutex<Runtime>,
     busy: Mutex<Option<BusyInfo>>,
+    /// Asks the operation in progress to give up a boot; reset when the next one starts.
+    halt: tokio::sync::watch::Sender<Halt>,
+}
+
+/// How a boot in progress should end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Halt {
+    No,
+    /// Like a normal stop: `stop` on the console, killed after the stop timeout.
+    Stop,
+    Kill,
 }
 
 /// Held while a state-changing operation runs on an instance.
@@ -143,6 +154,7 @@ impl Instance {
                 baseline: None,
             }),
             busy: Mutex::new(None),
+            halt: tokio::sync::watch::Sender::new(Halt::No),
         }
     }
 
@@ -181,6 +193,7 @@ impl Instance {
                 cur.since
             );
         }
+        self.halt.send_replace(Halt::No);
         *b = Some(BusyInfo {
             agent: agent.to_string(),
             op: op.to_string(),
@@ -287,6 +300,9 @@ pub struct Manager {
     instances: RwLock<BTreeMap<String, Arc<Instance>>>,
     /// Serialises server boots so only one instance starts at a time.
     boot_queue: tokio::sync::Mutex<()>,
+    /// The agent is shutting down: no server may start any more. Held while one is spawned, so
+    /// that `shutdown_all` sees every process.
+    closing: Mutex<bool>,
     /// Serialises create/delete/adopt (names).
     registry_lock: tokio::sync::Mutex<()>,
     /// Recent player counts (Server List Ping), keyed by instance.
@@ -300,9 +316,6 @@ pub struct Manager {
 /// How long a player count is reused; the GUI polls every few seconds.
 const STATUS_CACHE_TTL: Duration = Duration::from_secs(10);
 
-    /// The agent is shutting down: no server may start any more. Held while one is spawned, so
-    /// that `shutdown_all` sees every process.
-    closing: Mutex<bool>,
 static MEMORY_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([1-9][0-9]{0,5})([MG])$").unwrap());
 
 pub fn normalize_memory(m: &str) -> Result<String> {
@@ -334,6 +347,7 @@ impl Manager {
             redactor,
             instances: RwLock::new(BTreeMap::new()),
             boot_queue: tokio::sync::Mutex::new(()),
+            closing: Mutex::new(false),
             registry_lock: tokio::sync::Mutex::new(()),
             status_cache: Mutex::new(HashMap::new()),
             jar_cache: Mutex::new(HashMap::new()),
@@ -347,7 +361,6 @@ impl Manager {
     pub async fn download_core(
         &self,
         project: &str,
-            closing: Mutex::new(false),
         version: Option<&str>,
         build: Option<u32>,
         allow_unstable: bool,
@@ -894,11 +907,23 @@ impl Manager {
             bail!("instance '{}' is already {:?}", inst.name, inst.status());
         }
         inst.set_status(Status::Starting);
-        let queue = self.boot_queue.lock().await;
+        let mut halt = inst.halt.subscribe();
+        let queue = tokio::select! {
+            biased;
+            _ = halt.wait_for(|h| *h != Halt::No) => {
+                inst.set_status(inst.idle_status());
+                bail!("the start of '{}' was cancelled", inst.name);
+            }
+            q = self.boot_queue.lock() => q,
+        };
 
         let m = inst.meta();
         let updates_plugins = self.has_update_folder(&m.name);
         let result = (|| -> Result<Arc<ProcHandle>> {
+            let closing = self.closing.lock().unwrap();
+            if *closing {
+                bail!("the agent is shutting down; '{}' was not started", inst.name);
+            }
             let java = &self.java.path(&m.java).with_context(|| {
                 format!("java runtime '{}' is not installed; choose another with instance_update java", m.java)
             })?;
@@ -920,10 +945,6 @@ impl Manager {
                     memory: &m.memory,
                     velocity: m.kind == Kind::Velocity,
                     env: Vec::new(),
-            let closing = self.closing.lock().unwrap();
-            if *closing {
-                bail!("the agent is shutting down; '{}' was not started", inst.name);
-            }
                 },
                 move |desc| {
                     if let Some(inst) = weak.upgrade() {
@@ -955,12 +976,20 @@ impl Manager {
         let outcome = tokio::select! {
             _ = proc.wait_ready() => None,
             d = proc.wait_exit() => Some(format!("server process ended during boot ({d})")),
+            _ = halt.wait_for(|h| *h != Halt::No) => Some("stopped on request while booting".to_string()),
             _ = tokio::time::sleep(timeout) => Some(format!("server did not finish booting within {}s", timeout.as_secs())),
         };
         let mut failure = outcome;
         if failure.is_some() && !proc.has_exited() {
             inst.set_status(Status::Stopping);
+            if *inst.halt.borrow() == Halt::Kill {
+                proc.kill();
+            }
             let (forced, _) = proc.stop(self.cfg.stop_timeout).await;
+            // It may have ended just before the status was set.
+            if inst.status() == Status::Stopping {
+                inst.set_status(inst.idle_status());
+            }
             if forced
                 && let Some(f) = failure.as_mut()
             {
@@ -1023,6 +1052,36 @@ impl Manager {
         self.stop_locked(inst).await
     }
 
+    /// Stop an instance while another operation is starting or stopping it, which `acquire`
+    /// would refuse. The operation then ends with a failed boot. `kill` ends the process at once,
+    /// without saving.
+    pub async fn interrupt(&self, inst: &Arc<Instance>, kill: bool) -> StopReport {
+        let t = std::time::Instant::now();
+        inst.halt.send_replace(if kill { Halt::Kill } else { Halt::Stop });
+        let proc = inst.proc();
+        if let Some(p) = &proc
+            && kill
+        {
+            inst.set_status(Status::Stopping);
+            p.kill();
+            p.wait_exit().await;
+            if inst.status() == Status::Stopping {
+                inst.set_status(inst.idle_status());
+            }
+        }
+        // The operation notices the request and stops the process itself.
+        let limit = self.cfg.stop_timeout + Duration::from_secs(10);
+        while matches!(inst.status(), Status::Starting | Status::Stopping) && t.elapsed() < limit {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        StopReport {
+            was_running: proc.is_some(),
+            forced_kill: proc.is_some() && (kill || t.elapsed() >= self.cfg.stop_timeout),
+            seconds: t.elapsed().as_millis() as f64 / 1000.0,
+            exit: proc.and(inst.rt.lock().unwrap().last_exit.clone()),
+        }
+    }
+
     pub async fn restart(&self, inst: &Arc<Instance>) -> Result<(StopReport, BootReport)> {
         let s = self.stop_locked(inst).await;
         let b = self.boot_locked(inst).await?;
@@ -1066,6 +1125,9 @@ impl Manager {
                 continue;
             }
             tokio::time::sleep(self.cfg.autostart_delay).await;
+            if *self.closing.lock().unwrap() {
+                return;
+            }
             let Ok(_g) = inst.acquire("system:autostart", "autostart") else {
                 continue;
             };
@@ -1077,8 +1139,9 @@ impl Manager {
         }
     }
 
-    /// Gracefully stop every running server (used on container shutdown).
+    /// Gracefully stop every running server (used on container shutdown). None starts after this.
     pub async fn shutdown_all(&self) {
+        *self.closing.lock().unwrap() = true;
         let procs: Vec<_> = self
             .all()
             .into_iter()
@@ -1125,9 +1188,6 @@ pub(crate) mod tests {
             autostart_delay: Duration::from_secs(1),
             max_upload_bytes: 1 << 20,
             eula_accepted: true,
-            if *self.closing.lock().unwrap() {
-                return;
-            }
             eula_accepted_at: "test".into(),
         };
         Manager::new(cfg, Redactor::default()).unwrap()
@@ -1141,146 +1201,8 @@ pub(crate) mod tests {
         z.start_file("META-INF/versions.list", o).unwrap();
         writeln!(z, "abc\t{version}\tpaper-{version}.jar").unwrap();
         z.finish().unwrap();
-        *self.closing.lock().unwrap() = true;
     }
 
-    #[tokio::test]
-    async fn adopt_registers_a_moved_folder() {
-        let dir = tempfile::tempdir().unwrap();
-        let mgr = test_mgr(dir.path());
-        assert!(mgr.adopt("lobby", None, "2G", Some("25")).await.is_err(), "folder must exist first");
-
-        let inst_dir = mgr.dir("lobby");
-        std::fs::create_dir_all(inst_dir.join("logs")).unwrap();
-        fake_paper(&inst_dir.join("server.jar"), "1.21.4");
-        std::fs::write(inst_dir.join("server.properties"), "server-port=25600\nserver-ip=\n").unwrap();
-
-        let m = mgr.adopt("lobby", None, "4g", Some("25")).await.unwrap();
-        assert_eq!(m.local_jar.as_deref(), Some("server.jar"));
-        assert!(m.imported && m.initialized && m.memory == "4G");
-        assert!(mgr.adopt("lobby", None, "2G", Some("25")).await.is_err(), "no double registration");
-
-        // A second manager (the running agent) picks the new meta file up on listing.
-        let other = test_mgr(dir.path());
-        let list = other.list().await;
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].game_port, Some(25600));
-        assert_eq!(list[0].core_jar, "local:server.jar");
-        assert_eq!(list[0].software.as_deref(), Some("paper"));
-        assert_eq!(list[0].software_version.as_deref(), Some("1.21.4"));
-        assert!(other.jar_path(&m).unwrap().ends_with("lobby/server.jar"));
-    }
-
-    #[tokio::test]
-    async fn adopt_needs_one_jar_or_a_name() {
-        let dir = tempfile::tempdir().unwrap();
-        let mgr = test_mgr(dir.path());
-        let d = mgr.dir("two");
-        std::fs::create_dir_all(&d).unwrap();
-        fake_paper(&d.join("a.jar"), "1.21.4");
-        fake_paper(&d.join("b.jar"), "1.21.4");
-        let e = mgr.adopt("two", None, "2G", Some("25")).await.unwrap_err();
-        assert!(format!("{e:#}").contains("several server jars"), "{e:#}");
-        assert!(mgr.adopt("two", Some("../x.jar"), "2G", Some("25")).await.is_err());
-        mgr.adopt("two", Some("b.jar"), "2G", Some("25")).await.unwrap();
-    }
-
-    #[test]
-    fn port_comes_from_the_servers_own_config() {
-        let dir = tempfile::tempdir().unwrap();
-        let mgr = test_mgr(dir.path());
-        let mut m = InstanceMeta {
-            name: "s".into(),
-            core_jar: String::new(),
-            local_jar: None,
-            memory: "2G".into(),
-            autostart: false,
-            java: "25".into(),
-            initialized: true,
-            created_at: String::new(),
-            created_by: String::new(),
-            kind: Kind::Server,
-            imported: false,
-        };
-        let d = mgr.dir("s");
-    /// A registered server that has never run.
-    async fn lobby(dir: &std::path::Path) -> (Arc<Manager>, Arc<Instance>) {
-        let mgr = test_mgr(dir);
-        std::fs::create_dir_all(mgr.dir("lobby")).unwrap();
-        fake_paper(&mgr.dir("lobby").join("server.jar"), "1.21.4");
-        mgr.adopt("lobby", None, "2G", Some("25")).await.unwrap();
-        let inst = mgr.get("lobby").unwrap();
-        (mgr, inst)
-    }
-
-    #[tokio::test]
-    async fn nothing_starts_during_shutdown() {
-        let dir = tempfile::tempdir().unwrap();
-        let (mgr, inst) = lobby(dir.path()).await;
-        mgr.shutdown_all().await;
-        assert!(mgr.start(&inst).await.unwrap_err().to_string().contains("shutting down"));
-        assert_eq!(inst.status(), Status::Created);
-    }
-
-    #[tokio::test]
-    async fn adopt_registers_a_moved_folder() {
-        let dir = tempfile::tempdir().unwrap();
-        let mgr = test_mgr(dir.path());
-        assert!(mgr.adopt("lobby", None, "2G", Some("25")).await.is_err(), "folder must exist first");
-
-        let inst_dir = mgr.dir("lobby");
-        std::fs::create_dir_all(inst_dir.join("logs")).unwrap();
-        fake_paper(&inst_dir.join("server.jar"), "1.21.4");
-        std::fs::write(inst_dir.join("server.properties"), "server-port=25600\nserver-ip=\n").unwrap();
-
-        let m = mgr.adopt("lobby", None, "4g", Some("25")).await.unwrap();
-        assert_eq!(m.local_jar.as_deref(), Some("server.jar"));
-        assert!(m.imported && m.initialized && m.memory == "4G");
-        assert!(mgr.adopt("lobby", None, "2G", Some("25")).await.is_err(), "no double registration");
-
-        // A second manager (the running agent) picks the new meta file up on listing.
-        let other = test_mgr(dir.path());
-        let list = other.list().await;
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].game_port, Some(25600));
-        assert_eq!(list[0].core_jar, "local:server.jar");
-        assert_eq!(list[0].software.as_deref(), Some("paper"));
-        assert_eq!(list[0].software_version.as_deref(), Some("1.21.4"));
-        assert!(other.jar_path(&m).unwrap().ends_with("lobby/server.jar"));
-    }
-
-    #[tokio::test]
-    async fn adopt_needs_one_jar_or_a_name() {
-        let dir = tempfile::tempdir().unwrap();
-        let mgr = test_mgr(dir.path());
-        let d = mgr.dir("two");
-        std::fs::create_dir_all(&d).unwrap();
-        fake_paper(&d.join("a.jar"), "1.21.4");
-        fake_paper(&d.join("b.jar"), "1.21.4");
-        let e = mgr.adopt("two", None, "2G", Some("25")).await.unwrap_err();
-        assert!(format!("{e:#}").contains("several server jars"), "{e:#}");
-        assert!(mgr.adopt("two", Some("../x.jar"), "2G", Some("25")).await.is_err());
-        mgr.adopt("two", Some("b.jar"), "2G", Some("25")).await.unwrap();
-    }
-
-    #[test]
-    fn port_comes_from_the_servers_own_config() {
-        let dir = tempfile::tempdir().unwrap();
-        let mgr = test_mgr(dir.path());
-        let mut m = InstanceMeta {
-            name: "s".into(),
-            core_jar: String::new(),
-            local_jar: None,
-            memory: "2G".into(),
-            autostart: false,
-            java: "25".into(),
-            initialized: true,
-            created_at: String::new(),
-            created_by: String::new(),
-            kind: Kind::Server,
-            imported: false,
-        };
-        let d = mgr.dir("s");
     /// A registered server that has never run.
     async fn lobby(dir: &std::path::Path) -> (Arc<Manager>, Arc<Instance>) {
         let mgr = test_mgr(dir);
@@ -1325,6 +1247,65 @@ pub(crate) mod tests {
         assert!(*inst.halt.borrow() == Halt::No);
     }
 
+    #[tokio::test]
+    async fn adopt_registers_a_moved_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = test_mgr(dir.path());
+        assert!(mgr.adopt("lobby", None, "2G", Some("25")).await.is_err(), "folder must exist first");
+
+        let inst_dir = mgr.dir("lobby");
+        std::fs::create_dir_all(inst_dir.join("logs")).unwrap();
+        fake_paper(&inst_dir.join("server.jar"), "1.21.4");
+        std::fs::write(inst_dir.join("server.properties"), "server-port=25600\nserver-ip=\n").unwrap();
+
+        let m = mgr.adopt("lobby", None, "4g", Some("25")).await.unwrap();
+        assert_eq!(m.local_jar.as_deref(), Some("server.jar"));
+        assert!(m.imported && m.initialized && m.memory == "4G");
+        assert!(mgr.adopt("lobby", None, "2G", Some("25")).await.is_err(), "no double registration");
+
+        // A second manager (the running agent) picks the new meta file up on listing.
+        let other = test_mgr(dir.path());
+        let list = other.list().await;
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].game_port, Some(25600));
+        assert_eq!(list[0].core_jar, "local:server.jar");
+        assert_eq!(list[0].software.as_deref(), Some("paper"));
+        assert_eq!(list[0].software_version.as_deref(), Some("1.21.4"));
+        assert!(other.jar_path(&m).unwrap().ends_with("lobby/server.jar"));
+    }
+
+    #[tokio::test]
+    async fn adopt_needs_one_jar_or_a_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = test_mgr(dir.path());
+        let d = mgr.dir("two");
+        std::fs::create_dir_all(&d).unwrap();
+        fake_paper(&d.join("a.jar"), "1.21.4");
+        fake_paper(&d.join("b.jar"), "1.21.4");
+        let e = mgr.adopt("two", None, "2G", Some("25")).await.unwrap_err();
+        assert!(format!("{e:#}").contains("several server jars"), "{e:#}");
+        assert!(mgr.adopt("two", Some("../x.jar"), "2G", Some("25")).await.is_err());
+        mgr.adopt("two", Some("b.jar"), "2G", Some("25")).await.unwrap();
+    }
+
+    #[test]
+    fn port_comes_from_the_servers_own_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = test_mgr(dir.path());
+        let mut m = InstanceMeta {
+            name: "s".into(),
+            core_jar: String::new(),
+            local_jar: None,
+            memory: "2G".into(),
+            autostart: false,
+            java: "25".into(),
+            initialized: true,
+            created_at: String::new(),
+            created_by: String::new(),
+            kind: Kind::Server,
+            imported: false,
+        };
+        let d = mgr.dir("s");
         std::fs::create_dir_all(&d).unwrap();
         assert_eq!(mgr.listen_addr(&m), Some(("127.0.0.1".into(), 25565)), "Paper's default");
         std::fs::write(d.join("server.properties"), "server-ip=10.0.0.5\nserver-port=25601\n").unwrap();

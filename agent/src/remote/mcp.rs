@@ -13,7 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{instance::{Dimension, Instance, Manager}, remote::audit::Audit, text::logs::Level};
+use crate::{instance::{Dimension, Instance, Manager, Status}, remote::audit::Audit, text::logs::Level};
 
 /// Identity of the caller (`ssh:<key comment or fingerprint>`), attached to each request.
 #[derive(Debug, Clone)]
@@ -44,6 +44,15 @@ fn agent_of(parts: &Parts) -> String {
 pub struct NameArg {
     /// Instance name.
     pub name: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct StopArg {
+    /// Instance name.
+    pub name: String,
+    /// Kill the process at once instead of asking it to stop. Unsaved changes are lost.
+    #[serde(default)]
+    pub force: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -585,13 +594,19 @@ impl AlignRpc {
         .await
     }
 
-    #[tool(description = "Stop an instance gracefully (saves worlds). Force-kills only if it does not stop in time.")]
+    #[tool(description = "Stop an instance gracefully (saves worlds). Force-kills only if it does not stop in time. Also works while the instance is booting or waiting to boot, which cancels that start. force=true kills it at once without saving, also while it is stopping.")]
     async fn instance_stop(
         &self,
         Extension(parts): Extension<Parts>,
-        Parameters(a): Parameters<NameArg>,
+        Parameters(a): Parameters<StopArg>,
     ) -> Result<String, String> {
-        self.run_locked(&parts, "instance_stop", &a.name, json!({}), async |inst| {
+        self.run(&parts, "instance_stop", Some(&a.name), json!({"force": a.force}), async |agent| {
+            let inst = self.mgr.get(&a.name)?;
+            // The operation that starts (or stops) it holds the lock, so do not wait for that.
+            if a.force || inst.status() == Status::Starting {
+                return js(&self.mgr.interrupt(&inst, a.force).await);
+            }
+            let _guard = inst.acquire(&agent, "instance_stop")?;
             js(&self.mgr.stop(&inst).await)
         })
         .await
