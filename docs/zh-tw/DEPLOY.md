@@ -1,6 +1,6 @@
 # 部署 Align agent
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`24ee9d1`
+> 最後修改：2026-12-23 ｜ 基於 commit：`2cdf97a`
 
 [English](../DEPLOY.md)
 
@@ -42,9 +42,13 @@ sudo ./setup.sh
 
 最後會印出 SSH 主機金鑰指紋。第一次連線時，請和 GUI 顯示的指紋比對。
 
+不支援金鑰前面的選項（例如 `from=`、`command=`）。setup.sh 會在清單標示這類金鑰，寫入時去掉選項並顯示警告：每把管理員金鑰都有完整控制權。
+
 已經安裝過的主機執行 `sudo ./setup.sh` 時，會先問要「只升級」（保留所有設定，重新建置後重啟）還是「更改設定」。用 `sudo ./setup.sh upgrade` 或 `sudo ./setup.sh settings` 可以略過這個問題。`git pull` 之後選擇升級即可。
 
 重啟或升級 agent 時，它管理的伺服器都會停止。只有開啟自動啟動的會自己再啟動，其他的要從 GUI 手動啟動。
+
+伺服器在啟動或停止時卡住，可以在 GUI 按「強制停止」。行程會立即結束，不會儲存世界。
 
 原始碼資料夾裡沒有任何設定：可以刪掉、重新 clone，再執行 `sudo ./setup.sh upgrade`。舊版放在 `deploy/.env` 的設定會自動搬到 `/etc/align/align.env`；如果那個檔案已經不在，則從既有的容器讀回。自己執行 Docker Compose 時，請加上 `--env-file /etc/align/align.env`。
 

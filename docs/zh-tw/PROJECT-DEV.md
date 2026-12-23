@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`df83c40`
+> 最後修改：2026-12-23 ｜ 基於 commit：`2cdf97a`
 
 [English](../PROJECT-DEV.md)
 
@@ -30,10 +30,15 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
   - 關機時往 stdin 送 `stop`，超過時間就強制結束。
   - 主控台指令一律寫進 stdin。
   - 重啟 agent 會先停止它的伺服器。
+- **一次只有一台開機。**
+  - 其他啟動會排隊等待。
+  - 操作進行時會鎖住該實例，但 `instance_stop` 仍可取消開機，排隊中的也可以。
+  - `force=true` 會立即結束行程，不存檔。
 - **只走 SSH。**
   - 只接受公鑰登入（Ed25519、ECDSA P-384/P-521）。
   - 金鑰交換只允許 `mlkem768x25519-sha256`。
   - 拒絕 shell、exec、pty 和轉發。
+  - 已登入的連線最多 8 條。尚未登入的另外限制：20 秒內要登入，每個位址最多 4 條、全部最多 32 條，超過時關閉最舊的。
   - 工具以 MCP JSON-RPC（rmcp）透過 `align-rpc` 傳送；jar 透過 `align-upload` 上傳，備好的檔案透過 `align-download` 下載。
 - **管理員金鑰唯讀。**
   - `ALIGN_ADMIN_KEYS` 指向主機上由 root 擁有、以唯讀方式掛進容器的資料夾。agent 和所有插件都以 uid 10001 執行，無法新增金鑰。
@@ -85,7 +90,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 |---|---|
 | `src/main.rs`、`src/config.rs` | 啟動；設定檔 |
 | `src/msg.rs`、`src/state.rs` | 視窗與背景工作之間的指令與事件；背景工作的狀態，每個分頁一份 |
-| `src/worker/` | 背景工作的主迴圈與輪詢（`mod.rs`）；各分頁或對話框的指令與結果處理，一個分頁一個檔案 |
+| `src/worker/` | 背景工作的主迴圈與輪詢（`mod.rs`；各來源在背景讀取，互不等待）；各分頁或對話框的指令與結果處理，一個分頁一個檔案 |
 | `src/market/` | Modrinth 與 Hangar 用戶端、含依賴的安裝計畫、下載檢查、圖片、匯出。會阻塞執行緒；移植自 Smart Plugin Assistant |
 | `src/ui/{callbacks,push}.rs` | 各分頁按鈕與欄位的動作；把狀態複製到視窗 |
 | `src/ui/{view,settings_ui,window}.rs` | 把 agent 資料轉成畫面資料；設定頁；無邊框視窗的移動、縮放與關閉 |

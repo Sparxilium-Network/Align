@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-23 | Base commit: `24ee9d1`
+> Last modified: 2026-12-23 | Base commit: `2cdf97a`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -43,11 +43,17 @@ the container), gives the data folder to uid 10001, builds the image and starts 
 the end it prints the SSH host key fingerprint: compare it with the one the GUI shows on the
 first connection.
 
+Options in front of a key, such as `from=` or `command=`, are not supported. setup.sh marks such
+keys in the list, leaves the options out and warns: every admin key has full control.
+
 On a host that is already set up, `sudo ./setup.sh` first asks whether to only upgrade (keeps every
 setting, rebuilds, restarts) or to change settings. `sudo ./setup.sh upgrade` and
 `sudo ./setup.sh settings` skip the question. Run the upgrade after `git pull`.
 Restarting or upgrading the agent stops every server it runs. Only servers with autostart on
 start again by themselves; start the others from the GUI.
+
+If a server hangs while starting or stopping, the GUI offers **Force stop**. It ends the process
+at once without saving the world.
 
 No setting is kept in the source folder: you can delete it, clone it again and run
 `sudo ./setup.sh upgrade`. Settings that an older version kept in `deploy/.env` are moved to

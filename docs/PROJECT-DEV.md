@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-23 | Base commit: `df83c40`
+> Last modified: 2026-12-23 | Base commit: `2cdf97a`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -29,10 +29,14 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 - **One agent per host, all servers as children.** The agent knows when a server finished
   booting (`Done (` in its output), stops it with `stop` on stdin and kills it after a timeout,
   and writes console commands to stdin. Restarting the agent stops its servers.
+- **One boot at a time.** Other starts wait in a queue. An operation holds its instance's lock,
+  but `instance_stop` can cancel a boot, also a waiting one. `force=true` kills the process at
+  once, without saving.
 - **SSH only.** Public-key login (Ed25519, ECDSA P-384/P-521). Key exchange is
   `mlkem768x25519-sha256` only. Shell, exec, pty and forwarding are refused. Tools are MCP
   JSON-RPC (rmcp) over the `align-rpc` subsystem. Jars go up over `align-upload`; staged files
-  come down over `align-download`.
+  come down over `align-download`. Up to 8 connections can be logged in. Those that have not
+  logged in are limited separately (20 seconds; 4 per address, 32 in all; the oldest gives way).
 - **Admin keys are read-only.** `ALIGN_ADMIN_KEYS` points into a root-owned host folder
   mounted read-only. The agent and every plugin run as uid 10001 and cannot add a key. The
   agent's own SSH host key is in `/data/ssh`: a plugin that reads it could impersonate the
@@ -88,7 +92,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 |---|---|
 | `src/main.rs`, `src/config.rs` | Startup; settings file |
 | `src/msg.rs`, `src/state.rs` | Commands and events between window and worker; the worker's state, one part per tab |
-| `src/worker/` | The worker loop and polling (`mod.rs`); commands and their results, one file per tab or dialog |
+| `src/worker/` | The worker loop and polling (`mod.rs`; every source is read in the background, so none waits for another); commands and their results, one file per tab or dialog |
 | `src/market/` | Modrinth and Hangar clients, install plans with dependencies, checked downloads, pictures, export. Blocking; taken over from Smart Plugin Assistant |
 | `src/ui/{callbacks,push}.rs` | What the buttons and fields of each tab do; copies the state into the window |
 | `src/ui/{view,settings_ui,window}.rs` | Agent data to window rows; the settings page; moving, resizing and closing the frameless window |
