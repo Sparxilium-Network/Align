@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::{
     CoreJarRow, FileRow, LogLine,
     i18n::{tr, trf},
-    market::{api::{Project, Release, TargetEnvironment}, images::Pixels, links::Links, plan::Plan},
+    market::{api::{Project, Release, TargetEnvironment}, images::Pixels, links::Links, plan::{Choice, Plan}},
     msg::split_key,
     ssh::{Client, Handle},
     view,
@@ -180,6 +180,8 @@ pub struct Market {
     pub plan: Option<(String, Plan)>,
     /// Show the plan; pushed once.
     pub show_plan: bool,
+    /// Plugins picked to install together, by instance key.
+    pub carts: HashMap<String, Vec<Choice>>,
     /// Newer versions for the selected instance, by the installed file's SHA-512.
     pub updates: HashMap<String, Release>,
     /// Something above changed since the last push.
@@ -187,11 +189,12 @@ pub struct Market {
 }
 
 impl Market {
-    /// Results depend on the instance; pictures and origins do not.
+    /// Results depend on the instance; pictures and origins do not, and every cart is kept.
     pub fn forget_instance(&mut self) {
         *self = Self {
             links: std::mem::take(&mut self.links),
             images: std::mem::take(&mut self.images),
+            carts: std::mem::take(&mut self.carts),
             seq: self.seq + 1,
             dirty: true,
             ..Default::default()

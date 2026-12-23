@@ -13,6 +13,8 @@
 
 補測（真的 Paper 1.21.11）：以這些功能下載的 EssentialsX、EssentialsX Chat 與 Chunky 都能開機載入。
 
+購物車（2026-12-23，同一套假伺服器）：GUI 測試 72 項通過，clippy 無警告。實際選了 VeinMiner Enchantment 與 WorldEdit，切換到別的實例再切回來仍在；檢視時自動補上依賴 VeinMiner，一次裝好三個 jar 後購物車清空。中英文、深淺色與 900 px 寬的畫面都看過。安裝中途失敗、同名 jar 重複與核心更換後的提示沒有實際操作過（核心不符只有單元測試）。
+
 未測：Linux 上的新版 agent、測試主機（agent 仍是舊版）、Velocity 的實際安裝、中途斷線。
 
 已知：柔和風格在視窗寬度約 1090 px 以下時，標題列按鈕會把內容撐出畫面，這是原本就有的問題。

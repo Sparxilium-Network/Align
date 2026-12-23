@@ -14,6 +14,13 @@ export struct MarketRow {
     letter: string,
     picture: image,
     has-picture: bool,
+    in-cart: bool,
+}
+
+export struct CartRow {
+    title: string,
+    // version, site
+    note: string,
 }
 
 export struct PlanRow {
@@ -47,6 +54,13 @@ export global MarketState {
     in-out property <int> version;
     in-out property <bool> optional;
 
+    // picked for the selected instance
+    in property <[CartRow]> cart;
+    // version of the open project that is in the cart (-1 = none of those listed)
+    in property <int> cart-version: -1;
+    // the right side shows the cart instead of the open project
+    in-out property <bool> show-cart;
+
     in property <[PlanRow]> plan;
     in property <[string]> plan-notes;
     in property <bool> plan-confirm;
@@ -59,6 +73,11 @@ export global MarketState {
     callback search(int);
     callback open(int);
     callback open-page(string);
+    callback cart-add();
+    callback cart-remove(int);
+    callback cart-remove-open();
+    callback cart-clear();
+    // the whole cart
     callback review();
     callback apply();
     callback check-updates();
@@ -94,6 +113,55 @@ component Picture inherits Rectangle {
     }
 }
 
+component CartPane inherits VerticalLayout {
+    spacing: 10px;
+    if MarketState.cart.length == 0: Text {
+        text: T.get("market.cart_empty");
+        color: Theme.muted;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        vertical-stretch: 1;
+        cv := ListView {
+            vertical-scrollbar-policy: always-off;
+            for c[i] in MarketState.cart: HorizontalLayout {
+                height: 46px;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text { text: c.title; font-weight: 700; overflow: elide; }
+                    Text { text: c.note; color: Theme.muted; font-size: 11px; overflow: elide; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button { text: T.get("market.cart_remove"); icon: Icons.trash; small: true; enabled: !MarketState.busy; clicked => { MarketState.cart-remove(i); } }
+                }
+            }
+        }
+        SideScrollBar {
+            content-height: cv.content-height;
+            visible-height: cv.visible-height;
+            value <=> cv.content-y;
+        }
+    }
+    if MarketState.cart.length > 0: Text { text: T.get("market.cart_note"); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+    if MarketState.cart.length > 0: HorizontalLayout {
+        spacing: 8px;
+        Button { text: T.get("market.cart_clear"); enabled: !MarketState.busy; clicked => { MarketState.cart-clear(); } }
+        Button {
+            horizontal-stretch: 1;
+            text: T.get("market.review");
+            primary: true;
+            enabled: !MarketState.busy;
+            clicked => {
+                MarketState.back = "market";
+                MarketState.review();
+            }
+        }
+    }
+}
+
 export component MarketDialog inherits Rectangle {
     callback close();
     background: #00000080;
@@ -117,6 +185,12 @@ export component MarketDialog inherits Rectangle {
                 spacing: 8px;
                 Text { text: T.get("market.title"); font-size: 16px; font-weight: 700; vertical-alignment: center; }
                 Text { text: MarketState.target; color: Theme.muted; vertical-alignment: center; horizontal-stretch: 1; }
+                Button {
+                    text: T.format("market.cart", ["count", MarketState.cart.length]);
+                    icon: Icons.cart;
+                    primary: MarketState.cart.length > 0 && !MarketState.show-cart;
+                    clicked => { MarketState.show-cart = !MarketState.show-cart; }
+                }
                 Button { text: T.get("market.close"); clicked => { root.close(); } }
             }
             HorizontalLayout {
@@ -160,7 +234,7 @@ export component MarketDialog inherits Rectangle {
                             ta := TouchArea {
                                 enabled: !MarketState.busy;
                                 mouse-cursor: pointer;
-                                clicked => { MarketState.open(i); }
+                                clicked => { MarketState.show-cart = false; MarketState.open(i); }
                             }
                             HorizontalLayout {
                                 padding: 8px;
@@ -177,6 +251,7 @@ export component MarketDialog inherits Rectangle {
                                     }
                                     Text { text: r.description; color: Theme.muted; font-size: 12px; overflow: elide; }
                                 }
+                                if r.in-cart: VerticalLayout { alignment: center; Icon { commands: Icons.cart; color: Theme.primary; } }
                             }
                         }
                     }
@@ -190,12 +265,13 @@ export component MarketDialog inherits Rectangle {
                 VerticalLayout {
                     width: 320px;
                     spacing: 10px;
-                    if MarketState.selected < 0: Text {
+                    if MarketState.show-cart: CartPane { vertical-stretch: 1; }
+                    if !MarketState.show-cart && MarketState.selected < 0: Text {
                         text: T.get("market.pick");
                         color: Theme.muted;
                         wrap: word-wrap;
                     }
-                    if MarketState.selected >= 0: VerticalLayout {
+                    if !MarketState.show-cart && MarketState.selected >= 0: VerticalLayout {
                         spacing: 10px;
                         property <MarketRow> shown: MarketState.rows[MarketState.selected];
                         HorizontalLayout {
@@ -224,14 +300,17 @@ export component MarketDialog inherits Rectangle {
                                 font-size: 12px;
                             }
                             CheckBox { text: T.get("market.optional"); checked <=> MarketState.optional; }
-                            Button {
-                                text: T.get("market.review");
+                            if MarketState.cart-version != MarketState.version: Button {
+                                text: shown.in-cart ? T.get("market.cart_change") : T.get("market.cart_add");
+                                icon: Icons.cart;
                                 primary: true;
                                 enabled: !MarketState.busy;
-                                clicked => {
-                                    MarketState.back = "market";
-                                    MarketState.review();
-                                }
+                                clicked => { MarketState.cart-add(); }
+                            }
+                            if MarketState.cart-version == MarketState.version: Button {
+                                text: T.get("market.cart_remove");
+                                enabled: !MarketState.busy;
+                                clicked => { MarketState.cart-remove-open(); }
                             }
                         }
                         if MarketState.versions.length == 0 && !MarketState.busy && !MarketState.error: Text {
@@ -240,7 +319,7 @@ export component MarketDialog inherits Rectangle {
                             wrap: word-wrap;
                         }
                     }
-                    Rectangle { vertical-stretch: 1; }
+                    if !MarketState.show-cart: Rectangle { vertical-stretch: 1; }
                 }
             }
             HorizontalLayout {

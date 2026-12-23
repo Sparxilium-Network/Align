@@ -15,7 +15,7 @@ use crate::{
     model,
     msg::{Cmd, CreateReq, split_key},
     view,
-    worker::market::MarketCmd,
+    worker::{cart::CartCmd, market::MarketCmd},
 };
 
 type Cmds = mpsc::UnboundedSender<Cmd>;
@@ -129,10 +129,14 @@ fn market(ui: &AppWindow, tx: &Cmds) {
         MarketCmd::Search(key, site.into(), g.get_query().into(), page.max(0) as u32, g.get_tests())
     });
     send!(on_open, |_ui, _key, row| MarketCmd::Open(row.max(0) as usize));
-    send!(on_review, |ui, _key| {
+    send!(on_cart_add, |ui, _key| {
         let g = ui.global::<MarketState>();
-        MarketCmd::Review(g.get_version().max(0) as usize, g.get_optional())
+        MarketCmd::Cart(CartCmd::Add(g.get_version().max(0) as usize, g.get_optional()))
     });
+    send!(on_cart_remove, |_ui, _key, i| MarketCmd::Cart(CartCmd::Remove(i.max(0) as usize)));
+    send!(on_cart_remove_open, |_ui, _key| MarketCmd::Cart(CartCmd::RemoveOpen));
+    send!(on_cart_clear, |_ui, _key| MarketCmd::Cart(CartCmd::Clear));
+    send!(on_review, |_ui, _key| MarketCmd::Cart(CartCmd::Review));
     send!(on_apply, |_ui, _key| MarketCmd::Apply);
     send!(on_check_updates, |_ui, key| MarketCmd::CheckUpdates(key));
     send!(on_review_updates, |_ui, key, sha512| MarketCmd::ReviewUpdates(key, sha512.into()));

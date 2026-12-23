@@ -4,9 +4,9 @@ use serde_json::Value;
 use slint::{ComponentHandle, Model, SharedString, Weak};
 
 use crate::{
-    AppWindow, InstRow, MarketRow, MarketState, PlanRow, SettingsState, SourceRow, highlight, i18n,
+    AppWindow, CartRow, InstRow, MarketRow, MarketState, PlanRow, SettingsState, SourceRow, highlight, i18n,
     i18n::{tr, trf},
-    market::{api::Confidence, plan::Plan},
+    market::{api::{Confidence, Project}, plan::Plan},
     model,
     msg::{key_of, split_key},
     pending::Changes,
@@ -174,9 +174,24 @@ fn market(st: &mut State) -> Part {
     });
     let show_plan = std::mem::take(&mut st.market.show_plan);
     let m = &st.market;
-    let rows: Vec<_> = m.rows.iter().map(|p| (p.clone(), p.icon.as_ref().and_then(|u| m.images.get(u)).cloned())).collect();
+    let cart = st.selected.as_ref().and_then(|k| m.carts.get(k)).map(Vec::as_slice).unwrap_or_default();
+    let in_cart = |p: &Project| cart.iter().find(|c| c.release.provider_id == p.provider_id && c.release.project_id == p.id);
+    let rows: Vec<_> = m.rows.iter().map(|p| (p.clone(), p.icon.as_ref().and_then(|u| m.images.get(u)).cloned(), in_cart(p).is_some())).collect();
     let selected = m.open.as_ref().map_or(-1, |(i, _)| *i as i32);
     let releases = m.open.as_ref().map(|(_, r)| r.as_slice()).unwrap_or_default();
+    let picked = m.open.as_ref().and_then(|(i, _)| in_cart(m.rows.get(*i)?));
+    let cart_version = picked.and_then(|c| releases.iter().position(|r| r.id == c.release.id)).map_or(-1, |i| i as i32);
+    let cart_rows: Vec<CartRow> = cart
+        .iter()
+        .map(|c| {
+            let site = crate::market::site(&c.release.provider_id).map_or("", |s| s.name());
+            let optional = c.optional.then(|| tr("market.with_optional"));
+            CartRow {
+                title: c.title.as_str().into(),
+                note: [c.release.version.as_str(), site].into_iter().chain(optional).collect::<Vec<_>>().join(" · ").into(),
+            }
+        })
+        .collect();
     let versions: Vec<String> = releases.iter().map(|r| format!("{} · {}", r.version, view::fmt_date(r.published_at))).collect();
     let notes: Vec<String> = releases
         .iter()
@@ -200,7 +215,8 @@ fn market(st: &mut State) -> Part {
         g.set_target(target.unwrap_or_default().into());
         g.set_rows(model(
             rows.into_iter()
-                .map(|(p, picture)| MarketRow {
+                .map(|(p, picture, in_cart)| MarketRow {
+                    in_cart,
                     letter: p.title.chars().next().map(|c| c.to_uppercase().to_string()).unwrap_or_default().into(),
                     title: p.title.into(),
                     author: p.author.into(),
@@ -220,6 +236,8 @@ fn market(st: &mut State) -> Part {
             g.set_version(0);
         }
         g.set_selected(selected);
+        g.set_cart_version(cart_version);
+        g.set_cart(model(cart_rows));
         g.set_note(note.into());
         g.set_error(error);
         g.set_page(page);

@@ -19,6 +19,16 @@ pub struct Item {
     pub dependency: bool,
 }
 
+/// A version the user picked, and how to fill in what it needs.
+#[derive(Debug, Clone)]
+pub struct Choice {
+    pub release: Release,
+    pub title: String,
+    /// Also take its optional dependencies.
+    pub optional: bool,
+    pub target: TargetEnvironment,
+}
+
 /// A dependency that only a website offers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manual {
@@ -34,7 +44,7 @@ pub struct Plan {
     pub manual: Vec<Manual>,
     /// Dependencies already installed from an unknown origin; left alone.
     pub kept: Vec<String>,
-    /// Plugins left out because their plan failed (updating several).
+    /// Plugins left out because their plan failed.
     pub failed: Vec<(String, String)>,
 }
 
@@ -49,16 +59,20 @@ type Sites<'a> = dyn Fn(&str) -> ApiResult<&'a dyn PluginProvider> + 'a;
 
 struct Planner<'a> {
     sites: &'a Sites<'a>,
-    target: &'a TargetEnvironment,
     installed: &'a [Installed],
-    optional: bool,
+    /// What the user picked; a dependency on one of these takes the picked version.
+    picked: &'a [Choice],
     /// Chosen release per site and project.
     chosen: BTreeMap<(String, String), Release>,
     titles: HashMap<(String, String), String>,
     plan: Plan,
 }
 
-impl Planner<'_> {
+impl<'a> Planner<'a> {
+    fn picked(&self, provider: &str, project: &str) -> Option<&'a Choice> {
+        self.picked.iter().find(|c| c.release.provider_id == provider && c.release.project_id == project)
+    }
+
     fn title(&mut self, r: &Release) -> ApiResult<String> {
         let key = (r.provider_id.clone(), r.project_id.clone());
         if let Some(t) = self.titles.get(&key) {
@@ -69,7 +83,8 @@ impl Planner<'_> {
         Ok(t)
     }
 
-    fn add(&mut self, release: Release, dependency: bool, depth: usize) -> ApiResult<()> {
+    /// `by`: the picked plugin this one is for.
+    fn add(&mut self, release: Release, by: &'a Choice, dependency: bool, depth: usize) -> ApiResult<()> {
         if depth > MAX_DEPTH || self.chosen.len() > MAX_ITEMS {
             return invalid("Too many dependencies");
         }
@@ -77,7 +92,13 @@ impl Planner<'_> {
         if let Some(other) = self.chosen.get(&key) {
             return if other.id == release.id { Ok(()) } else { invalid(format!("Two versions of the same dependency are needed: {} and {}", other.version, release.version)) };
         }
+        let own = self.picked(&key.0, &key.1);
+        let (by, dependency) = (own.unwrap_or(by), dependency && own.is_none());
         let title = self.title(&release)?;
+        // Picked from the other site: one jar of it is enough.
+        if dependency && let Some(c) = self.picked.iter().find(|c| c.title.eq_ignore_ascii_case(&title)) {
+            return self.add(c.release.clone(), c, false, depth + 1);
+        }
         let linked = self.installed.iter().find(|p| p.link.as_ref().is_some_and(|l| l.provider == key.0 && l.project == key.1));
         // The same plugin from an unknown origin: do not replace it just because something needs it.
         let named = self.installed.iter().find(|p| p.name.eq_ignore_ascii_case(&title));
@@ -104,7 +125,7 @@ impl Planner<'_> {
         }
         self.chosen.insert(key, release.clone());
         for d in &release.dependencies {
-            if d.incompatible || (!d.required && !self.optional) {
+            if d.incompatible || (!d.required && !by.optional) {
                 continue;
             }
             if d.manual() {
@@ -116,15 +137,21 @@ impl Planner<'_> {
             }
             let site = (self.sites)(&release.provider_id)?;
             let next = match (&d.project_id, &d.version_id) {
-                (project, Some(v)) => site.release(project.as_deref(), v, self.target),
-                (Some(p), None) => site.releases(p, self.target).and_then(|l| {
-                    l.into_iter().next().ok_or_else(|| ApiError::Invalid("no version for this server".into()))
-                }),
+                (project, Some(v)) => site.release(project.as_deref(), v, &by.target),
+                (Some(p), None) => {
+                    let known = self.chosen.get(&(release.provider_id.clone(), p.clone()));
+                    match known.or(self.picked(&release.provider_id, p).map(|c| &c.release)) {
+                        Some(r) => Ok(r.clone()),
+                        None => site.releases(p, &by.target).and_then(|l| {
+                            l.into_iter().next().ok_or_else(|| ApiError::Invalid("no version for this server".into()))
+                        }),
+                    }
+                }
                 (None, None) => continue,
             };
             let next = next.map_err(|e| ApiError::Invalid(format!("Dependency {}: {e}", d.label())));
             match next {
-                Ok(n) => self.add(n, true, depth + 1)?,
+                Ok(n) => self.add(n, by, true, depth + 1)?,
                 // An optional one that does not fit is no reason to stop.
                 Err(_) if !d.required => {}
                 Err(e) => return Err(e),
@@ -165,38 +192,22 @@ impl Planner<'_> {
     }
 }
 
-fn planner<'a>(sites: &'a Sites<'a>, installed: &'a [Installed], target: &'a TargetEnvironment, optional: bool) -> Planner<'a> {
-    Planner { sites, target, installed, optional, chosen: BTreeMap::new(), titles: HashMap::new(), plan: Plan::default() }
-}
-
 fn from_sites(id: &str) -> ApiResult<&'static dyn PluginProvider> {
     super::site(id).map(|s| s.as_ref())
 }
 
-pub fn install(release: Release, installed: &[Installed], target: &TargetEnvironment, optional: bool) -> ApiResult<Plan> {
-    install_with(&|id| from_sites(id), release, installed, target, optional)
+/// Everything picked in one plan; a plugin that cannot be planned is left out and reported.
+pub fn all(picked: &[Choice], installed: &[Installed]) -> Plan {
+    all_with(&|id| from_sites(id), picked, installed)
 }
 
-fn install_with<'a>(sites: &'a Sites<'a>, release: Release, installed: &'a [Installed], target: &'a TargetEnvironment, optional: bool) -> ApiResult<Plan> {
-    let mut p = planner(sites, installed, target, optional);
-    p.add(release, false, 0)?;
-    p.check_conflicts()?;
-    Ok(p.plan)
-}
-
-/// Several updates in one plan; one that cannot be planned is left out and reported.
-pub fn updates(releases: Vec<Release>, installed: &[Installed], target: &TargetEnvironment) -> Plan {
-    updates_with(&|id| from_sites(id), releases, installed, target)
-}
-
-fn updates_with<'a>(sites: &'a Sites<'a>, releases: Vec<Release>, installed: &'a [Installed], target: &'a TargetEnvironment) -> Plan {
-    let mut p = planner(sites, installed, target, false);
-    for r in releases {
-        let name = r.file_name.clone();
+fn all_with<'a>(sites: &'a Sites<'a>, picked: &'a [Choice], installed: &'a [Installed]) -> Plan {
+    let mut p = Planner { sites, installed, picked, chosen: BTreeMap::new(), titles: HashMap::new(), plan: Plan::default() };
+    for c in picked {
         let before = (p.chosen.clone(), p.plan.clone());
-        if let Err(e) = p.add(r, false, 0).and_then(|()| p.check_conflicts()) {
+        if let Err(e) = p.add(c.release.clone(), c, false, 0).and_then(|()| p.check_conflicts()) {
             (p.chosen, p.plan) = before;
-            p.plan.failed.push((name, e.to_string()));
+            p.plan.failed.push((c.release.file_name.clone(), e.to_string()));
         }
     }
     p.plan
@@ -266,9 +277,21 @@ pub mod tests {
         }
     }
 
+    fn pick(r: Release) -> Choice {
+        let target = TargetEnvironment::new("paper", "1.21.4", vec![], false).unwrap();
+        Choice { title: r.project_id.to_uppercase(), release: r, optional: false, target }
+    }
+
+    fn several(site: &Fake, picked: &[Choice], installed: &[Installed]) -> Plan {
+        all_with(&|_| Ok(site as &dyn PluginProvider), picked, installed)
+    }
+
     fn plan(site: &Fake, r: Release, installed: &[Installed], optional: bool) -> ApiResult<Plan> {
-        let t = TargetEnvironment::new("paper", "1.21.4", vec![], false).unwrap();
-        install_with(&|_| Ok(site as &dyn PluginProvider), r, installed, &t, optional)
+        let p = several(site, &[Choice { optional, ..pick(r) }], installed);
+        match p.failed.first() {
+            Some((_, e)) => invalid(e.clone()),
+            None => Ok(p),
+        }
     }
 
     fn files(p: &Plan) -> Vec<&str> {
@@ -320,13 +343,35 @@ pub mod tests {
 
     #[test]
     fn a_failing_update_does_not_stop_the_others() {
-        let site = Fake(vec![]);
-        let t = TargetEnvironment::new("paper", "1.21.4", vec![], false).unwrap();
         let bad = needs(release("a", "2"), "missing", true, false);
         let installed = [there("A", Some("1")), there("B", Some("1"))];
-        let get = |_: &str| Ok(&site as &dyn PluginProvider);
-        let p = updates_with(&get, vec![bad, release("b", "2")], &installed, &t);
+        let p = several(&Fake(vec![]), &[pick(bad), pick(release("b", "2"))], &installed);
         assert_eq!((files(&p), p.failed.len()), (vec!["b-2.jar"], 1));
         assert_eq!(p.items[0].replaces.as_ref().unwrap().0, "B");
+    }
+
+    #[test]
+    fn picked_plugins_share_dependencies() {
+        let site = Fake(vec![release("b", "5"), release("b", "4")]);
+        let needs_b = |p: &str| pick(needs(release(p, "1"), "b", true, false));
+        let p = several(&site, &[needs_b("a"), needs_b("c")], &[]);
+        assert_eq!(files(&p), ["b-5.jar", "a-1.jar", "c-1.jar"]);
+        // The picked version of a dependency wins, in either order, over the newest one, and
+        // over a copy of unknown origin that would otherwise stay.
+        for picked in [[needs_b("a"), pick(release("b", "4"))], [pick(release("b", "4")), needs_b("a")]] {
+            let p = several(&site, &picked, &[there("B", None)]);
+            assert_eq!((files(&p), p.kept.len(), p.failed.len()), (vec!["b-4.jar", "a-1.jar"], 0, 0));
+            assert!(!p.items[0].dependency && p.items[0].replaces.is_some());
+        }
+        // Picked from another site under the same title: not taken twice.
+        let other = Choice { title: "B".into(), ..pick(Release { provider_id: "other".into(), project_id: "bee".into(), ..release("bee", "9") }) };
+        assert_eq!(files(&several(&site, &[needs_b("a"), other], &[])), ["bee-9.jar", "a-1.jar"]);
+    }
+
+    #[test]
+    fn picked_plugins_that_exclude_each_other() {
+        let a = needs(release("a", "1"), "x", false, true);
+        let p = several(&Fake(vec![]), &[pick(a), pick(release("x", "1")), pick(release("y", "1"))], &[]);
+        assert_eq!((files(&p), p.failed[0].0.as_str()), (vec!["a-1.jar", "y-1.jar"], "x-1.jar"));
     }
 }

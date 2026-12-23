@@ -8,11 +8,11 @@
 | `decisions/gui-skins.md` | GUI 兩種風格、自製元件的理由與注意事項 | gui, skin, theme, slint, widgets |
 | `decisions/gui-structure.md` | GUI 程式依職責與分頁拆檔、狀態分組、畫面更新順序與驗證結果 | gui, structure, state, worker, refactor |
 | `decisions/app-icon.md` | 改用字母 A 圖示的理由、向量原稿與小尺寸處理 | icon, logo, svg, ico |
-| `decisions/plugin-market.md` | 插件從 Modrinth 與 Hangar 安裝更新的做法、來源紀錄、啟用停用、匯出 | plugin, modrinth, hangar, sha512, disable, export |
+| `decisions/plugin-market.md` | 插件從 Modrinth 與 Hangar 安裝更新的做法、購物車、來源紀錄、啟用停用、匯出 | plugin, cart, modrinth, hangar, sha512, disable, export |
 | `decisions/pending-changes.md` | 判斷與標示重新啟動後才生效的變更 | pending, restart, plugin, properties, highlight |
 | `decisions/world-reset.md` | 部分重置只刪區塊、保留種子與玩家資料，終界龍戰鬥重設 | world, reset, seed, legacy, dragon, nbt |
 | `verification/data-loss-fixes.md` | 匯入、setup.sh、世界重置、設定檔編碼修正的驗證結果與未測項目 | import, reset, encoding, verification |
 | `verification/gui-skins.md` | GUI 風格的截圖與互動測試結果、未測項目 | gui, skin, capture, verification |
 | `verification/pending-changes.md` | 尚未生效標示的實測結果與未測項目 | pending, restart, verification |
-| `verification/plugin-market.md` | 插件搜尋、安裝、更新、停用、匯出的實測結果與未測項目 | plugin, modrinth, hangar, verification |
+| `verification/plugin-market.md` | 插件搜尋、購物車安裝、更新、停用、匯出的實測結果與未測項目 | plugin, modrinth, hangar, verification |
 | `verification/prototype-e2e.md` | 測試主機上的原型實測結果、過程中修正與待測項目 | e2e, verification, import, gui |

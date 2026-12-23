@@ -10,7 +10,7 @@ import { CodeEditor } from "code_editor.slint";
 export { Theme, WindowCtl, T, Pending }
 export { SettingsState, CoreJarRow, SourceRow } from "settings.slint";
 import { SettingsPage, SettingsState } from "settings.slint";
-export { MarketState, MarketRow, PlanRow } from "market.slint";
+export { MarketState, MarketRow, CartRow, PlanRow } from "market.slint";
 import { MarketState, MarketDialog, PlanDialog, ExportDialog } from "market.slint";
 
 export struct InstRow {
@@ -761,7 +761,13 @@ export component AppWindow inherits Window {
                             padding-top: 4px;
                             HorizontalLayout {
                                 spacing: 6px;
-                                Button { text: T.get("market.find"); icon: Icons.search; primary: true; enabled: !root.plugin-busy; clicked => { root.open-dialog("market"); } }
+                                Button { text: T.get("market.find"); icon: Icons.search; primary: true; enabled: !root.plugin-busy; clicked => { MarketState.show-cart = false; root.open-dialog("market"); } }
+                                if MarketState.cart.length > 0: Button {
+                                    text: T.format("market.cart", ["count", MarketState.cart.length]);
+                                    icon: Icons.cart;
+                                    enabled: !root.plugin-busy;
+                                    clicked => { MarketState.show-cart = true; root.open-dialog("market"); }
+                                }
                                 Button { text: T.get("market.check"); icon: Icons.restart; enabled: !root.plugin-busy && !MarketState.busy; clicked => { MarketState.check-updates(); } }
                                 if MarketState.updates > 0: Button {
                                     text: T.format("market.update_all", ["count", MarketState.updates]);

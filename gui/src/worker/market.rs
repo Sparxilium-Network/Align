@@ -12,11 +12,12 @@ use crate::{
         api::{ApiResult, Project, Release, SearchRequest, TargetEnvironment},
         download, export, images,
         links::Link,
-        plan::{self, Item, Plan},
+        plan::{self, Choice, Item, Plan},
     },
     msg::{Cmd, Event, Events, split_key},
     ssh::Handle,
     state::State,
+    worker::cart::{self, CartCmd},
 };
 
 const PAGE: u32 = 20;
@@ -30,8 +31,7 @@ pub enum MarketCmd {
     Search(String, String, String, u32, bool),
     /// row of the results
     Open(usize),
-    /// version of the open project, with its optional dependencies
-    Review(usize, bool),
+    Cart(CartCmd),
     /// instance
     CheckUpdates(String),
     /// instance, the installed file's SHA-512 (empty = every update found)
@@ -53,20 +53,21 @@ pub type Found = (Vec<Project>, bool, Option<Vec<Release>>);
 pub enum MarketEvent {
     Found(u64, ApiResult<Found>),
     Releases(u64, usize, ApiResult<Vec<Release>>),
-    Plan(u64, String, ApiResult<Plan>),
+    /// instance, plan, whether it came from the cart
+    Plan(u64, String, Plan, bool),
     Image(String, images::Pixels),
     Updates(String, Updates),
     Identified(String, Origins),
     Progress(String),
-    /// Origins of what was installed, and how it went.
-    Applied(Vec<(String, Link)>, Result<String, String>),
+    /// instance, origins of what was installed, and how it went
+    Applied(String, Vec<(String, Link)>, Result<String, String>),
 }
 
 pub fn command(st: &mut State, ev: &Events, cmd: MarketCmd) {
     match cmd {
         MarketCmd::Search(key, site, query, page, tests) => search(st, ev, key, site, query, page, tests),
         MarketCmd::Open(i) => open(st, ev, i),
-        MarketCmd::Review(i, optional) => review(st, ev, i, optional),
+        MarketCmd::Cart(c) => cart::command(st, ev, c),
         MarketCmd::CheckUpdates(key) => check_updates(st, ev, key),
         MarketCmd::ReviewUpdates(key, sha512) => review_updates(st, ev, key, &sha512),
         MarketCmd::Apply => apply(st, ev),
@@ -86,7 +87,7 @@ pub fn quick_event(ev: &Event) -> bool {
 }
 
 /// Send the result of blocking work on its own thread.
-fn spawn(ev: &Events, work: impl FnOnce() -> MarketEvent + Send + 'static) {
+pub fn spawn(ev: &Events, work: impl FnOnce() -> MarketEvent + Send + 'static) {
     let ev = ev.clone();
     tokio::task::spawn_blocking(move || {
         let _ = ev.send(Event::Market(work()));
@@ -94,7 +95,7 @@ fn spawn(ev: &Events, work: impl FnOnce() -> MarketEvent + Send + 'static) {
 }
 
 /// What the instance runs, or a message that its core is not recognized.
-fn target(st: &State, key: &str, tests: bool) -> Result<TargetEnvironment, String> {
+pub fn target(st: &State, key: &str, tests: bool) -> Result<TargetEnvironment, String> {
     st.instance(key).and_then(|i| market::target(i, tests)).ok_or_else(|| tr("market.unknown_core").into())
 }
 
@@ -171,19 +172,6 @@ fn open(st: &mut State, ev: &Events, i: usize) {
     spawn(ev, move || MarketEvent::Releases(seq, i, market::site(&p.provider_id).and_then(|s| s.releases(&p.id, &target))));
 }
 
-fn review(st: &mut State, ev: &Events, i: usize, optional: bool) {
-    let list = market::installed(&st.plugins.list, &st.market.links);
-    let m = &mut st.market;
-    let Some(release) = m.open.as_ref().and_then(|(_, r)| r.get(i)).cloned() else { return };
-    let Some(target) = m.target.clone() else { return };
-    m.seq += 1;
-    m.busy = true;
-    m.dirty = true;
-    (m.note, m.error) = (tr("market.planning").into(), false);
-    let (seq, key) = (m.seq, m.key.clone());
-    spawn(ev, move || MarketEvent::Plan(seq, key, plan::install(release, &list, &target, optional)));
-}
-
 fn check_updates(st: &mut State, ev: &Events, key: String) {
     let ready = target(st, &key, false).and_then(|t| Ok((t, installed(st)?)));
     let (target, list) = match ready {
@@ -205,16 +193,20 @@ fn review_updates(st: &mut State, ev: &Events, key: String, sha512: &str) {
         Err(e) => return st.message = e,
     };
     let m = &mut st.market;
-    let releases: Vec<Release> =
-        list.iter().filter(|p| sha512.is_empty() || p.sha512 == sha512).filter_map(|p| m.updates.get(&p.sha512).cloned()).collect();
-    if releases.is_empty() {
+    let picked: Vec<Choice> = list
+        .iter()
+        .filter(|p| sha512.is_empty() || p.sha512 == sha512)
+        .filter_map(|p| Some((p, m.updates.get(&p.sha512)?)))
+        .map(|(p, r)| Choice { release: r.clone(), title: p.name.clone(), optional: false, target: target.clone() })
+        .collect();
+    if picked.is_empty() {
         return;
     }
     m.seq += 1;
     m.busy = true;
     st.message = tr("market.planning").into();
     let seq = m.seq;
-    spawn(ev, move || MarketEvent::Plan(seq, key, Ok(plan::updates(releases, &list, &target))));
+    spawn(ev, move || MarketEvent::Plan(seq, key, plan::all(&picked, &list), false));
 }
 
 fn identify(st: &mut State, ev: &Events, key: String) {
@@ -265,7 +257,7 @@ fn apply(st: &mut State, ev: &Events) {
             Err(e) if done.is_empty() => Err(e),
             Err(e) => Err(trf("market.partly", &[("plugins", &names), ("error", &e)])),
         };
-        let _ = ev.send(Event::Market(MarketEvent::Applied(done.into_iter().map(|(_, s, l)| (s, l)).collect(), r)));
+        let _ = ev.send(Event::Market(MarketEvent::Applied(key, done.into_iter().map(|(_, s, l)| (s, l)).collect(), r)));
     });
 }
 
@@ -323,6 +315,10 @@ async fn install(
         };
         match step(&item, plugin, installed)? {
             Step::Keep => kept.push(plugin.to_string()),
+            // Two sites can offer the same plugin under different titles.
+            Step::Deploy if ready.iter().any(|(n, ..): &(String, String, String, Link)| n.eq_ignore_ascii_case(plugin)) => {
+                return Err(trf("market.twice", &[("plugin", &plugin)]));
+            }
             Step::Deploy => {
                 let id = up["upload_id"].as_str().unwrap_or_default().to_string();
                 ready.push((plugin.to_string(), id, sha512, Link::of(&item.release)));
@@ -442,17 +438,19 @@ pub fn event(st: &mut State, tx: &Events, ev: MarketEvent) {
                 Err(e) => (m.note, m.error) = (e.to_string(), true),
             }
         }
-        MarketEvent::Plan(_, key, r) => {
+        MarketEvent::Plan(_, key, p, from_cart) => {
             let selected = st.is_selected(&key);
             let m = &mut st.market;
             (m.busy, m.dirty) = (false, true);
             (m.note, m.error) = (String::new(), false);
-            match r {
+            if !selected {
                 // The user went to another instance meanwhile.
-                Ok(_) if !selected => {}
-                Ok(p) if p.items.is_empty() => st.message = trf("plugins.failed", &[("error", &failures(&p.failed))]),
-                Ok(p) => (m.plan, m.show_plan) = (Some((key, p)), true),
-                Err(e) => (m.note, m.error) = (e.to_string(), true),
+            } else if !p.items.is_empty() {
+                (m.plan, m.show_plan) = (Some((key, p)), true);
+            } else if from_cart {
+                (m.note, m.error) = (failures(&p.failed), true);
+            } else {
+                st.message = trf("plugins.failed", &[("error", &failures(&p.failed))]);
             }
         }
         MarketEvent::Image(url, p) => {
@@ -475,7 +473,8 @@ pub fn event(st: &mut State, tx: &Events, ev: MarketEvent) {
             remember(st, found);
         }
         MarketEvent::Progress(t) => st.message = t,
-        MarketEvent::Applied(links, r) => {
+        MarketEvent::Applied(key, links, r) => {
+            cart::installed(st, &key, &links);
             super::plugins::done(st, r);
             remember(st, links);
         }

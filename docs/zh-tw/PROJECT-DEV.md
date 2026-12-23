@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`9fd57aa`
+> 最後修改：2026-12-23 ｜ 基於 commit：`3e682e4`
 
 [English](../PROJECT-DEV.md)
 
@@ -47,6 +47,10 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
   - 連到 Modrinth 與 Hangar 的是 GUI，不是 agent，而且只走 HTTPS。
   - GUI 把 jar 下載到暫存資料夾，檢查大小、網站公布的所有雜湊和壓縮檔內容，再像手動選的 jar 一樣上傳。全部檔案都下載並上傳完成後，才開始部署第一個。
   - jar 的來源以檔案的 SHA-512 記錄在 GUI 這台電腦上，檔名是設定檔旁的 `plugin-sources.json`。辨識插件時只把雜湊送到 Modrinth。
+- **插件購物車。**
+  - 為一個實例選的版本會一起規劃、一次安裝。每個實例各有一個購物車，只存在記憶體，關閉 GUI 就清空。
+  - 選的插件共用依賴；依賴若也在購物車裡，以選的版本為準，不取最新版。
+  - 無法規劃的插件會略過，並在檢視畫面列出。裝好的會移出購物車，其餘留著。
 - **以 rename 匯入。**
   - `align-import.sh` 以 root 在主機上執行，先確認伺服器沒在跑，再用 `rename(2)` 把資料夾搬到 `/srv/align/instances/<name>`。跨檔案系統時會以 EXDEV 失敗，不會偷偷改成複製。
   - 接著在容器內執行 `align-agent adopt <name>`，寫入 `meta/<name>.json`。

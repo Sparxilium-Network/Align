@@ -121,6 +121,7 @@ pub fn deleted(st: &mut State, key: String, r: Result<String, String>) {
     match r {
         Ok(_) => {
             st.message = trf("delete.done", &[("name", &name)]);
+            st.market.carts.remove(&key);
             if st.is_selected(&key) {
                 st.selected = None;
                 st.console.logs.clear();

@@ -10,13 +10,13 @@
 
 </div>
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`9fd57aa`
+> 最後修改：2026-12-23 ｜ 基於 commit：`3e682e4`
 
 Align 管理你自己主機上的 Paper、Folia 和 Velocity 伺服器。每台主機在 Docker 中跑一個小型 agent，由它啟動伺服器；Align 桌面程式透過 SSH 連到每個 agent。
 
 - 開機、關機、重啟，即時查看主控台和日誌
 - 編輯設定檔和 `server.properties`、管理插件，自動備份
-- 從 Modrinth 與 Hangar 搜尋、安裝和更新插件（含依賴），啟用或停用插件，並可匯出成 ZIP 或下載腳本
+- 從 Modrinth 與 Hangar 搜尋插件、加入購物車後連同依賴一次安裝；也能更新、啟用或停用插件，並可匯出成 ZIP 或下載腳本
 - 標示執行中的伺服器還沒套用的變更：清單、分頁與每一列都會醒目顯示
 - 重置整個世界或個別維度（永久刪除，不會備份）。只重置個別維度時，會保留種子和玩家資料
 - 需要時自動從 PaperMC 下載 Paper、Folia、Velocity，從 Adoptium 下載 Java

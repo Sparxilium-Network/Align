@@ -5,6 +5,7 @@ mod console;
 mod core_jars;
 mod files;
 mod instances;
+pub mod cart;
 pub mod market;
 mod plugins;
 mod props;

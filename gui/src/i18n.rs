@@ -160,6 +160,7 @@ mod tests {
         include_str!("worker/core_jars.rs"),
         include_str!("worker/files.rs"),
         include_str!("worker/instances.rs"),
+        include_str!("worker/cart.rs"),
         include_str!("worker/market.rs"),
         include_str!("worker/mod.rs"),
         include_str!("worker/plugins.rs"),
