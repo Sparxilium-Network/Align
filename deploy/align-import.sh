@@ -12,6 +12,7 @@
 set -euo pipefail
 
 SERVICE_UID=10001
+SETTINGS=/etc/align/align.env
 SCRIPT=$(readlink -f "$0")
 cd "$(dirname "$SCRIPT")"
 [ "$(id -u)" -eq 0 ] || exec sudo -- bash "$SCRIPT" "$@"
@@ -36,7 +37,8 @@ NAME=$2
 
 printf '%s' "$NAME" | grep -qE '^[a-z0-9_-]{1,32}$' || fail "name: 1-32 chars of a-z, 0-9, '_' or '-'"
 [ -d "$SRC" ] && [ ! -L "$1" ] || fail "$1 is not a folder"
-DATA=$([ ! -f .env ] || sed -n "s/^ALIGN_DATA_HOST=//p" .env | tail -n1)
+[ -f "$SETTINGS" ] || fail "$SETTINGS does not exist; run setup.sh first"
+DATA=$(sed -n "s/^ALIGN_DATA_HOST=//p" "$SETTINGS" | tail -n1)
 DATA=$(readlink -m -- "${DATA:-/srv/align}")
 [ -d "$DATA" ] || fail "$DATA does not exist; run setup.sh first"
 DEST_PARENT="$DATA/instances"

@@ -1,6 +1,6 @@
 # 部署 Align agent
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`ff7fc23`
+> 最後修改：2026-12-23 ｜ 基於 commit：`3c7eaa7`
 
 [English](../DEPLOY.md)
 
@@ -35,7 +35,7 @@ sudo ./setup.sh
 
 腳本完成的事：
 
-- 寫入 `deploy/.env`。
+- 寫入 `/etc/align/align.env`。
 - 寫入 `/etc/align/admin_keys`。這個檔案由 root 擁有，以唯讀方式掛進容器。
 - 把資料資料夾交給 uid 10001。
 - 建置映像檔並啟動容器。
@@ -45,6 +45,8 @@ sudo ./setup.sh
 `git pull` 之後執行 `sudo ./setup.sh upgrade`：保留所有設定，重新建置後重啟。
 
 重啟或升級 agent 時，它管理的伺服器都會停止。只有開啟自動啟動的會自己再啟動，其他的要從 GUI 手動啟動。
+
+原始碼資料夾裡沒有任何設定：可以刪掉、重新 clone，再執行 `sudo ./setup.sh upgrade`。舊版放在 `deploy/.env` 的設定會自動搬到 `/etc/align/align.env`；如果那個檔案已經不在，則從既有的容器讀回。自己執行 Docker Compose 時，請加上 `--env-file /etc/align/align.env`。
 
 ## 匯入既有伺服器
 
@@ -104,7 +106,7 @@ Align 不會替你串接代理和後端，請自己在設定檔中設定（都�
 
 | 路徑 | 內容 |
 |---|---|
-| `deploy/.env` | setup.sh 寫入的設定（不納入 git） |
+| `/etc/align/align.env` | setup.sh 寫入的設定：資料資料夾、GUI 位址、EULA、各項上限（只有 root 能讀） |
 | `/etc/align/admin_keys` | GUI 管理員金鑰（root 擁有，容器內唯讀） |
 | `<data>/instances/<name>/` | 伺服器資料夾 |
 | `<data>/meta/<name>.json` | 每個實例的設定（jar、記憶體、Java、自動啟動） |

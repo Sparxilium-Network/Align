@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-23 | Base commit: `60edb52`
+> Last modified: 2026-12-23 | Base commit: `3c7eaa7`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -138,4 +138,4 @@ GUI saves screenshots there and quits. `ALIGN_GUI_CAPTURE_INPUT` runs a list of 
 text and shots (see `input_steps` in `capture.rs`), `ALIGN_GUI_CAPTURE_MS` is the time between
 steps, and `ALIGN_GUI_CONFIG` picks another settings file.
 
-The Docker image is built by `deploy/setup.sh` (`docker compose up -d --build`).
+The Docker image is built by `deploy/setup.sh` (`docker compose --env-file /etc/align/align.env up -d --build`).

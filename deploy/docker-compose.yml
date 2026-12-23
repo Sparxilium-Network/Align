@@ -5,6 +5,9 @@
 #   sudo ./setup.sh            first install / change settings
 #   sudo ./setup.sh upgrade    after git pull: keep settings, rebuild, restart
 #   sudo ./align-import.sh     move an existing server folder in (rename, no copy)
+#
+# The settings are in /etc/align/align.env. Without setup.sh:
+#   sudo docker compose --env-file /etc/align/align.env <command>
 
 name: align
 
@@ -14,13 +17,13 @@ services:
     build:
       context: ../agent
     container_name: align
-    env_file: .env
+    env_file: /etc/align/align.env
     # Servers bind host ports directly, as if started from a shell. No port mapping, no NAT;
     # the host firewall applies as usual.
     network_mode: host
     volumes:
       # Everything the agent manages: instances, jars, backups, Java runtimes, SSH host key.
-      - ${ALIGN_DATA_HOST:-/srv/align}:/data
+      - ${ALIGN_DATA_HOST:?use setup.sh, or add --env-file /etc/align/align.env}:/data
       # Admin keys, owned by root on the host. Read-only: neither the agent nor a plugin of a
       # server it runs can add a key.
       - ${ALIGN_CONFIG_HOST:-/etc/align}:/config:ro

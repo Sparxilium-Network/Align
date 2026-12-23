@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`60edb52`
+> 最後修改：2026-12-23 ｜ 基於 commit：`3c7eaa7`
 
 [English](../PROJECT-DEV.md)
 
@@ -133,4 +133,4 @@ agent 的 SSH 測試會在 127.0.0.1 上啟動真正的 SSH 伺服器，並以 G
 - `ALIGN_GUI_CAPTURE_MS`：每一步的間隔。
 - `ALIGN_GUI_CONFIG`：改用另一份設定檔。
 
-Docker 映像檔由 `deploy/setup.sh` 建置（`docker compose up -d --build`）。
+Docker 映像檔由 `deploy/setup.sh` 建置（`docker compose --env-file /etc/align/align.env up -d --build`）。

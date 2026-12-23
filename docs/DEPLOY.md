@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-23 | Base commit: `ff7fc23`
+> Last modified: 2026-12-23 | Base commit: `3c7eaa7`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -38,14 +38,19 @@ The key list is drawn by [gum](https://github.com/charmbracelet/gum), installed 
 system's repositories have it. Otherwise, or with `sudo ALIGN_SETUP_PLAIN=1 ./setup.sh`, the same
 step uses plain text prompts. To remove a key, run `sudo ./setup.sh` again and untick it.
 
-It writes `deploy/.env` and `/etc/align/admin_keys` (owned by root, mounted read-only into the
-container), gives the data folder to uid 10001, builds the image and starts the container. At
+It writes `/etc/align/align.env` and `/etc/align/admin_keys` (owned by root, mounted read-only into
+the container), gives the data folder to uid 10001, builds the image and starts the container. At
 the end it prints the SSH host key fingerprint: compare it with the one the GUI shows on the
 first connection.
 
 After `git pull`: `sudo ./setup.sh upgrade` (keeps every setting, rebuilds, restarts).
 Restarting or upgrading the agent stops every server it runs. Only servers with autostart on
 start again by themselves; start the others from the GUI.
+
+No setting is kept in the source folder: you can delete it, clone it again and run
+`sudo ./setup.sh upgrade`. Settings that an older version kept in `deploy/.env` are moved to
+`/etc/align/align.env`; when that file is gone, they are read from the existing container. If you
+call Docker Compose yourself, add `--env-file /etc/align/align.env`.
 
 ## Moving existing servers in
 
@@ -111,7 +116,7 @@ On the host (`<data>` is the data folder, `/srv/align` by default):
 
 | Path | Content |
 |---|---|
-| `deploy/.env` | Settings written by setup.sh (not tracked by git) |
+| `/etc/align/align.env` | Settings written by setup.sh: data folder, GUI address, EULA, limits (readable by root only) |
 | `/etc/align/admin_keys` | GUI admin keys (root, read-only in the container) |
 | `<data>/instances/<name>/` | Server folders |
 | `<data>/meta/<name>.json` | Per-instance settings (jar, memory, Java, autostart) |

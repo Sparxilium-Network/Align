@@ -4,10 +4,12 @@
 #   sudo ./setup.sh upgrade    after git pull: keep settings, rebuild and restart
 #
 # It asks for: the data folder, the SSH address for the GUI, the GUI admin key(s), and the
-# Minecraft EULA. Then it writes .env, prepares the folders and starts the container.
+# Minecraft EULA. Then it writes the settings, prepares the folders and starts the container.
+# The settings are in /etc/align, not here: this folder can be deleted and cloned again.
 set -euo pipefail
 
 SERVICE_UID=10001
+SETTINGS=/etc/align/align.env
 SCRIPT=$(readlink -f "$0")
 cd "$(dirname "$SCRIPT")"
 
@@ -21,16 +23,54 @@ ok()   { printf '  \033[32mOK\033[0m  %s\n' "$*"; }
 warn() { printf '  \033[33m!!\033[0m  %s\n' "$*"; }
 fail() { printf '  \033[31mERROR\033[0m  %s\n' "$*" >&2; exit 1; }
 
-# get KEY: value of KEY in .env (empty if missing)
-get() { [ -f .env ] && sed -n "s/^$1=//p" .env | tail -n1 || true; }
-# put KEY VALUE: set KEY in .env
+# get KEY: value of KEY in the settings (empty if missing)
+get() { sed -n "s/^$1=//p" "$SETTINGS" | tail -n1; }
+# put KEY VALUE: set KEY in the settings
 put() {
   local k=$1 v=$2
-  if grep -q "^$k=" .env; then
-    sed -i "s|^$k=.*|$k=$(printf '%s' "$v" | sed 's/[|&\\]/\\&/g')|" .env
+  if grep -q "^$k=" "$SETTINGS"; then
+    sed -i "s|^$k=.*|$k=$(printf '%s' "$v" | sed 's/[|&\\]/\\&/g')|" "$SETTINGS"
   else
-    printf '%s=%s\n' "$k" "$v" >>.env
+    printf '%s=%s\n' "$k" "$v" >>"$SETTINGS"
   fi
+}
+compose() { docker compose --env-file "$SETTINGS" "$@"; }
+
+# container_settings: the settings the existing container was created with (KEY=value lines),
+# leaving out what comes with its image
+container_settings() {
+  local env='{{range .Config.Env}}{{println .}}{{end}}' image
+  image=$(docker inspect -f '{{.Image}}' align 2>/dev/null) || return 0
+  docker inspect -f "$env" align | grep '^ALIGN_' |
+    grep -vxFf <(docker image inspect -f "$env" "$image" 2>/dev/null | grep '^ALIGN_') || true
+}
+
+# load_settings: find the settings of an earlier setup, or start from the example. An upgrade
+# never falls back to the example: a wrong data folder would look as if every server were gone.
+load_settings() {
+  local old line
+  install -d -o root -g root -m 755 "$(dirname "$SETTINGS")"
+  if [ -f "$SETTINGS" ]; then
+    [ ! -f .env ] || warn "$PWD/.env is not used any more ($SETTINGS is); you can delete it"
+  elif [ -f .env ]; then
+    mv -- .env "$SETTINGS"
+    ok "moved the settings from $PWD/.env to $SETTINGS"
+  else
+    old=$(container_settings)
+    if grep -q '^ALIGN_DATA_HOST=/' <<<"$old"; then
+      # In place only when complete: a later run must not take a half-filled file for the settings.
+      cp .env.example "$SETTINGS.new"
+      while IFS= read -r line; do SETTINGS=$SETTINGS.new put "${line%%=*}" "${line#*=}"; done <<<"$old"
+      mv -- "$SETTINGS.new" "$SETTINGS"
+      ok "took the settings over from the existing container into $SETTINGS"
+    elif [ "$MODE" = upgrade ]; then
+      fail "no settings found in $SETTINGS; run: sudo ./setup.sh"
+    else
+      cp .env.example "$SETTINGS"
+      ok "created $SETTINGS"
+    fi
+  fi
+  chown root:root "$SETTINGS"; chmod 600 "$SETTINGS"
 }
 # ask PROMPT DEFAULT: read a line, default on empty
 ask() {
@@ -214,8 +254,7 @@ docker compose version >/dev/null 2>&1 || fail "the docker compose plugin is mis
 systemctl enable --now docker >/dev/null 2>&1 || true
 ok "$(docker --version)"
 
-[ -f .env ] || { cp .env.example .env; ok "created .env from .env.example"; }
-chmod 600 .env
+load_settings
 
 if [ "$MODE" != upgrade ]; then
   bold "2. Data folder"
@@ -287,11 +326,11 @@ fi
 
 bold "7. Build and start"
 OLD_ID=$(docker inspect -f '{{.Id}} {{.State.Running}}' align 2>/dev/null || true)
-docker compose up -d --build --remove-orphans
+compose up -d --build --remove-orphans
 # An agent that started without any key keeps its SSH port closed until it is restarted.
 if [ "${KEYS_BEFORE:-}" = 0 ] && [ "$(admin_key_count)" -gt 0 ] \
   && [ "$OLD_ID" = "$(docker inspect -f '{{.Id}} {{.State.Running}}' align)" ]; then
-  docker compose restart
+  compose restart
 fi
 for _ in $(seq 1 30); do
   if docker logs align 2>&1 | grep -qE 'SSH \(GUI\) listening|SSH port stays closed'; then break; fi
