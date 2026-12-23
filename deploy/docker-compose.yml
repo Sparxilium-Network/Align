@@ -31,5 +31,6 @@ services:
     restart: always
     # tini as PID 1 forwards SIGTERM, so every server is stopped and saved before exit.
     init: true
-    # Must exceed ALIGN_STOP_TIMEOUT_SECS (default 90).
-    stop_grace_period: 3m
+    # Must exceed twice ALIGN_STOP_TIMEOUT_SECS (default 90): a server that is still booting may
+    # need that time to finish and again to save.
+    stop_grace_period: 4m

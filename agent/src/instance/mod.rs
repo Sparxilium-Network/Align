@@ -1070,13 +1070,14 @@ impl Manager {
             }
         }
         // The operation notices the request and stops the process itself.
-        let limit = self.cfg.stop_timeout + Duration::from_secs(10);
+        // Twice the timeout: `ProcHandle::stop` may wait for the boot and then for the stop.
+        let limit = self.cfg.stop_timeout * 2 + Duration::from_secs(10);
         while matches!(inst.status(), Status::Starting | Status::Stopping) && t.elapsed() < limit {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         StopReport {
             was_running: proc.is_some(),
-            forced_kill: proc.is_some() && (kill || t.elapsed() >= self.cfg.stop_timeout),
+            forced_kill: proc.as_ref().is_some_and(|p| p.was_killed()),
             seconds: t.elapsed().as_millis() as f64 / 1000.0,
             exit: proc.and(inst.rt.lock().unwrap().last_exit.clone()),
         }

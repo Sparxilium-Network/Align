@@ -4,7 +4,10 @@ use std::{
     collections::VecDeque,
     path::Path,
     process::Stdio,
-    sync::{Arc, LazyLock, Mutex},
+    sync::{
+        Arc, LazyLock, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -30,6 +33,7 @@ const BOOT_LINES: usize = 20_000;
 pub struct ProcHandle {
     stdin: tokio::sync::Mutex<Option<ChildStdin>>,
     kill_tx: mpsc::Sender<()>,
+    killed: AtomicBool,
     exited: watch::Receiver<Option<String>>,
     ready: watch::Receiver<bool>,
     /// Every output line until the server reported it finished booting.
@@ -196,6 +200,7 @@ impl ProcHandle {
         Ok(Arc::new(Self {
             stdin: tokio::sync::Mutex::new(stdin),
             kill_tx,
+            killed: AtomicBool::new(false),
             exited: exit_rx,
             ready: ready_rx,
             boot_lines,
@@ -215,7 +220,13 @@ impl ProcHandle {
     }
 
     pub fn kill(&self) {
+        self.killed.store(true, Ordering::Relaxed);
         let _ = self.kill_tx.try_send(());
+    }
+
+    /// It was told to end at once rather than stopping by itself.
+    pub fn was_killed(&self) -> bool {
+        self.killed.load(Ordering::Relaxed)
     }
 
     /// Resolves once the server reported it finished booting; never, if the process ended
@@ -240,14 +251,27 @@ impl ProcHandle {
     }
 
     /// Graceful stop via console `stop`, falling back to kill after `grace`.
+    /// Paper drops a `stop` that it reads before the world is loaded, so a server that finishes
+    /// booting meanwhile is told again, with the full time to save.
     /// Returns (forced, exit description).
     pub async fn stop(&self, grace: Duration) -> (bool, String) {
         if self.has_exited() {
             return (false, self.wait_exit().await);
         }
+        let booting = !*self.ready.borrow();
         let _ = self.send_line("stop").await;
+        if booting {
+            tokio::select! {
+                d = self.wait_exit() => return (self.was_killed(), d),
+                _ = self.wait_ready() => { let _ = self.send_line("stop").await; }
+                _ = tokio::time::sleep(grace) => {
+                    tracing::warn!("server neither stopped nor finished booting within {grace:?}; killing");
+                    self.kill();
+                }
+            }
+        }
         match tokio::time::timeout(grace, self.wait_exit()).await {
-            Ok(d) => (false, d),
+            Ok(d) => (self.was_killed(), d),
             Err(_) => {
                 tracing::warn!("server did not stop within {grace:?}; killing");
                 self.kill();
