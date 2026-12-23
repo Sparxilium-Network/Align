@@ -1,6 +1,6 @@
 # 部署 Align agent
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`2cdf97a`
+> 最後修改：2026-12-24 ｜ 基於 commit：`5fe9ffa`
 
 [English](../DEPLOY.md)
 
@@ -49,6 +49,8 @@ sudo ./setup.sh
 重啟或升級 agent 時，它管理的伺服器都會停止。只有開啟自動啟動的會自己再啟動，其他的要從 GUI 手動啟動。
 
 伺服器在啟動或停止時卡住，可以在 GUI 按「強制停止」。行程會立即結束，不會儲存世界。
+
+一般停止會等 `ALIGN_STOP_TIMEOUT_SECS` 秒（預設 90），超過才強制結束。還在開機的伺服器最多會等兩次：先等開機完成，再等存檔。如果設定超過 110 秒，請把 `docker-compose.yml` 的 `stop_grace_period` 也調高到該值的兩倍以上，否則 Docker 可能在存檔完成前就結束伺服器。
 
 原始碼資料夾裡沒有任何設定：可以刪掉、重新 clone，再執行 `sudo ./setup.sh upgrade`。舊版放在 `deploy/.env` 的設定會自動搬到 `/etc/align/align.env`；如果那個檔案已經不在，則從既有的容器讀回。自己執行 Docker Compose 時，請加上 `--env-file /etc/align/align.env`。
 
@@ -116,7 +118,7 @@ Align 不會替你串接代理和後端，請自己在設定檔中設定（都�
 | `<data>/meta/<name>.json` | 每個實例的設定（jar、記憶體、Java、自動啟動） |
 | `<data>/jars/` | 從 PaperMC 下載或上傳的核心 jar |
 | `<data>/java/` | 從 Adoptium 下載的 Java |
-| `<data>/backups/` | 編輯檔案、變更插件、刪除插件資料夾內容前的備份。**重置世界不會備份**；刪除實例時，它的備份也會一併刪除。 |
+| `<data>/backups/` | 編輯檔案、變更插件、刪除插件資料夾內容前的備份。**重置世界不會備份**；刪除實例時，它的備份也會一併刪除。舊備份不會自動清除，請偶爾檢查占用的空間。 |
 | `<data>/uploads/`、`<data>/downloads/` | GUI 與 agent 之間傳輸中的暫存檔案 |
 | `<data>/ssh/host_ed25519` | agent 的 SSH 主機金鑰 |
 | `<data>/audit/audit.jsonl` | 每位管理員做了哪些變更 |

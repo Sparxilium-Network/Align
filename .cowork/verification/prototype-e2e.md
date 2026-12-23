@@ -24,7 +24,7 @@
 
 ## 待測
 - 數百 GB 且檔案數很多的伺服器（rename 是瞬間，但 chown、連結檢查與執行中偵測會隨檔案數增加）。`--allow-copy` 已在容器中測過，見 `data-loss-fixes.md`，尚未在真實主機上使用。
-- 正版帳號的玩家連線、玩家在後端間切換、代理與後端在不同主機、Folia、主機重新開機後的自動啟動。
+- 正版帳號的玩家連線、玩家在後端間切換、代理與後端在不同主機、Folia、主機重新開機後的自動啟動（升級 agent 後的自動啟動已測過，見 `review-fixes.md`）。
 
 ## 軟體類型顯示（2026-12-22）
 - agent 新增 software 與 software_version 欄位（讀核心 jar，依檔案大小與修改時間快取），GUI 顯示 Paper／Folia／Velocity 標籤與版本。

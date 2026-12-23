@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-23 | Base commit: `2cdf97a`
+> Last modified: 2026-12-24 | Base commit: `5fe9ffa`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -54,6 +54,11 @@ start again by themselves; start the others from the GUI.
 
 If a server hangs while starting or stopping, the GUI offers **Force stop**. It ends the process
 at once without saving the world.
+
+A normal stop waits `ALIGN_STOP_TIMEOUT_SECS` (90 by default) before it ends the process. A server
+that is still booting may get that time twice: to finish booting, then to save. If you set more than
+110 seconds, also raise `stop_grace_period` in `docker-compose.yml` above twice the value, or
+Docker may end the servers before they have saved.
 
 No setting is kept in the source folder: you can delete it, clone it again and run
 `sudo ./setup.sh upgrade`. Settings that an older version kept in `deploy/.env` are moved to
@@ -130,7 +135,7 @@ On the host (`<data>` is the data folder, `/srv/align` by default):
 | `<data>/meta/<name>.json` | Per-instance settings (jar, memory, Java, autostart) |
 | `<data>/jars/` | Core jars downloaded from PaperMC or uploaded |
 | `<data>/java/` | Java runtimes downloaded from Adoptium |
-| `<data>/backups/` | Backups made before file edits, plugin changes and deletions in plugin folders. **Resetting a world makes no backup**, and deleting an instance also deletes its backups. |
+| `<data>/backups/` | Backups made before file edits, plugin changes and deletions in plugin folders. **Resetting a world makes no backup**, and deleting an instance also deletes its backups. Old backups are never removed automatically: check the size now and then. |
 | `<data>/uploads/`, `<data>/downloads/` | Files in transit between the GUI and the agent |
 | `<data>/ssh/host_ed25519` | The agent's SSH host key |
 | `<data>/audit/audit.jsonl` | What each admin changed |

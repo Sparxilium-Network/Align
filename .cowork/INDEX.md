@@ -19,4 +19,4 @@
 | `verification/pending-changes.md` | 尚未生效標示的實測結果與未測項目 | pending, restart, verification |
 | `verification/plugin-market.md` | 插件搜尋、購物車、多檔上傳、詳細資料、更新、停用、匯出的實測結果與未測項目 | plugin, cart, upload, modrinth, hangar, verification |
 | `verification/prototype-e2e.md` | 測試主機上的原型實測結果、過程中修正與待測項目 | e2e, verification, import, gui |
-| `verification/review-fixes.md` | 2026-12-23 審查問題修正的驗證結果與未測項目 | verification, console, stop, ssh, setup, gui |
+| `verification/review-fixes.md` | 審查問題修正的驗證結果、測試主機上的複測與未測項目 | verification, console, stop, ssh, setup, gui, upgrade |

@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`2cdf97a`
+> 最後修改：2026-12-24 ｜ 基於 commit：`5fe9ffa`
 
 [English](../PROJECT-DEV.md)
 
@@ -33,6 +33,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 - **一次只有一台開機。**
   - 其他啟動會排隊等待。
   - 操作進行時會鎖住該實例，但 `instance_stop` 仍可取消開機，排隊中的也可以。
+  - Paper 會丟棄世界載入前收到的 `stop`，所以開機完成時 agent 會再送一次。
   - `force=true` 會立即結束行程，不存檔。
 - **只走 SSH。**
   - 只接受公鑰登入（Ed25519、ECDSA P-384/P-521）。

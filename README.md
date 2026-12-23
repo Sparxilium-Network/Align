@@ -10,12 +10,13 @@ English | [繁體中文](README.zh-TW.md)
 
 </div>
 
-> Last modified: 2026-12-23 | Base commit: `3e682e4`
+> Last modified: 2026-12-24 | Base commit: `5fe9ffa`
 
 Align manages Paper, Folia and Velocity servers on hosts you own. Each host runs a small agent
 in Docker that starts its servers. The Align desktop app connects to every agent over SSH.
 
-- Start, stop and restart servers, and watch their console and logs live
+- Start, stop and restart servers, and watch their console and logs live;
+  force-stop one that hangs
 - Edit config files and `server.properties` and manage plugins, with automatic backups
 - Find plugins on Modrinth and Hangar, collect them in a cart and install them together with their
   dependencies; update them, turn them on and off, and export them as a ZIP or a download script

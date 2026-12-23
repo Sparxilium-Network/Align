@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-23 | Base commit: `2cdf97a`
+> Last modified: 2026-12-24 | Base commit: `5fe9ffa`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -30,7 +30,8 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
   booting (`Done (` in its output), stops it with `stop` on stdin and kills it after a timeout,
   and writes console commands to stdin. Restarting the agent stops its servers.
 - **One boot at a time.** Other starts wait in a queue. An operation holds its instance's lock,
-  but `instance_stop` can cancel a boot, also a waiting one. `force=true` kills the process at
+  but `instance_stop` can cancel a boot, also a waiting one. Paper drops a `stop` it reads before
+  the world is loaded, so the agent sends it again when the boot finishes. `force=true` kills the process at
   once, without saving.
 - **SSH only.** Public-key login (Ed25519, ECDSA P-384/P-521). Key exchange is
   `mlkem768x25519-sha256` only. Shell, exec, pty and forwarding are refused. Tools are MCP
