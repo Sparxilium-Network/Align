@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use crate::{
     msg::{CreateReq, Event, Events, key_of, split_key},
-    state::{CreateState, State},
+    state::State,
     text::i18n::trf,
     ui::view,
 };
@@ -13,6 +13,7 @@ use crate::{
 pub fn load_create_cores(st: &mut State, ev: &Events, id: String) {
     st.create.source = id.clone();
     st.create.cores.clear();
+    st.create.error.clear();
     let Some(h) = st.handle_of(&id) else { return };
     let ev = ev.clone();
     tokio::spawn(async move {
@@ -31,7 +32,9 @@ pub fn create_cores(st: &mut State, id: String, r: Result<Value, String>) {
 
 pub fn create(st: &mut State, ev: &Events, req: CreateReq) {
     let Some(h) = st.handle_of(&req.source) else { return };
-    st.create = CreateState { busy: true, ..Default::default() };
+    // The dialog stays open on an error: keep its source and core jars.
+    st.create.busy = true;
+    st.create.error.clear();
     let ev = ev.clone();
     tokio::spawn(async move {
         let mut args = json!({"name": req.name, "core_jar": req.core_jar, "memory": req.memory, "autostart": req.autostart});
