@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-22 | Base commit: `71a033c`
+> Last modified: 2026-12-23 | Base commit: `ff7fc23`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -60,8 +60,8 @@ sudo ./align-import.sh /home/mc/lobby lobby
   for 1 MB or 300 GB; nothing is copied.
 - A rename only works inside one filesystem. When the folder is on another disk, partition,
   btrfs subvolume or ZFS dataset, the script stops and changes nothing. Either set the data
-  folder to that disk (`sudo ./setup.sh`; only when Align has no servers yet), or run it again with `--allow-copy`: it shows the
-  size and free space, asks, and copies. The original is deleted only after the copy was
+  folder to that disk (`sudo ./setup.sh`; only when Align has no servers yet), or run it again
+  with `--allow-copy`: it shows the size and free space, asks, and copies. The original is deleted only after the copy was
   compared (names, sizes, times), written to disk and registered, and only if the original did
   not change meanwhile. If anything fails before that, the copy is removed and the original stays.
 - The server's jar is found in the folder (exactly one Paper, Folia or Velocity jar), or name it
@@ -107,6 +107,8 @@ stop the container, move the folder out, `chown` it to your user, and start it w
 
 ## Files
 
+On the host (`<data>` is the data folder, `/srv/align` by default):
+
 | Path | Content |
 |---|---|
 | `deploy/.env` | Settings written by setup.sh (not tracked by git) |
@@ -119,3 +121,14 @@ stop the container, move the folder out, `chown` it to your user, and start it w
 | `<data>/uploads/`, `<data>/downloads/` | Files in transit between the GUI and the agent |
 | `<data>/ssh/host_ed25519` | The agent's SSH host key |
 | `<data>/audit/audit.jsonl` | What each admin changed |
+
+A plugin's own settings are in `<data>/instances/<name>/plugins/<plugin>/`. Most plugins create
+that folder when the server first starts with them.
+
+On the computer that runs the GUI, in `.config/align-gui/` in your home folder:
+
+| File | Content |
+|---|---|
+| `config.json` | Sources, trusted host keys and preferences. It holds the path of the private key, not the key. |
+| `plugin-sources.json` | Which site each installed plugin came from. Copy it when you change computers, or updates have to be identified again. |
+| `cache/images/` | Pictures of plugins; can be deleted |

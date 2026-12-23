@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-23 | Base commit: `1030c46`
+> Last modified: 2026-12-23 | Base commit: `ff7fc23`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -104,7 +104,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `ui/widgets.slint`, `ui/icons.slint` | Buttons, fields, dropdowns, tabs; line icons |
 | `ui/app.slint`, `ui/settings.slint` | The main window; the settings page |
 | `ui/upload.slint` | The question before uploaded jars replace installed ones |
-| `ui/market.slint` | Finding plugins, the install review, the export dialog |
+| `ui/market.slint` | Finding plugins, the cart, the install review, the export dialog |
 | `ui/title_bar.slint`, `ui/scroll_bar.slint`, `ui/code_editor.slint` | Title bar; always-visible scroll bar; config editor |
 | `assets/` | Icon and font, see [gui/assets/README.md](../gui/assets/README.md) |
 

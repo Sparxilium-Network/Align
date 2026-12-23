@@ -1,6 +1,6 @@
 # 部署 Align agent
 
-> 最後修改：2026-12-22 ｜ 基於 commit：`71a033c`
+> 最後修改：2026-12-23 ｜ 基於 commit：`ff7fc23`
 
 [English](../DEPLOY.md)
 
@@ -100,6 +100,8 @@ Align 不會替你串接代理和後端，請自己在設定檔中設定（都�
 
 ## 檔案位置
 
+主機上（`<data>` 是資料資料夾，預設為 `/srv/align`）：
+
 | 路徑 | 內容 |
 |---|---|
 | `deploy/.env` | setup.sh 寫入的設定（不納入 git） |
@@ -112,3 +114,13 @@ Align 不會替你串接代理和後端，請自己在設定檔中設定（都�
 | `<data>/uploads/`、`<data>/downloads/` | GUI 與 agent 之間傳輸中的暫存檔案 |
 | `<data>/ssh/host_ed25519` | agent 的 SSH 主機金鑰 |
 | `<data>/audit/audit.jsonl` | 每位管理員做了哪些變更 |
+
+插件自己的設定放在 `<data>/instances/<name>/plugins/<插件名>/`。大部分插件要等伺服器第一次載入它時，才會建立這個資料夾。
+
+執行 GUI 的電腦上，位於家目錄的 `.config/align-gui/`：
+
+| 檔案 | 內容 |
+|---|---|
+| `config.json` | 來源、已信任的主機金鑰與偏好設定。只記錄私鑰的路徑，不含私鑰本身。 |
+| `plugin-sources.json` | 已安裝的插件各來自哪個網站。換電腦時請一併複製，否則要重新辨識才能檢查更新。 |
+| `cache/images/` | 插件圖片，可以刪除 |
