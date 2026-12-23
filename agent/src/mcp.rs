@@ -345,7 +345,7 @@ impl AlignRpc {
         let c = &self.mgr.cfg;
         self.run(&parts, "server_info", None, json!({}), async |_| {
             js(&json!({
-                "version": env!("CARGO_PKG_VERSION"),
+                "version": crate::util::VERSION,
                 "eula_accepted": c.eula_accepted,
                 "java_runtimes": self.mgr.java.installed(),
                 "java_downloadable": self.mgr.java.labels(),

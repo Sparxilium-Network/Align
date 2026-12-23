@@ -24,7 +24,7 @@ use clap::{Parser, Subcommand};
 use crate::{audit::Audit, instance::Manager, redact::Redactor};
 
 #[derive(Parser)]
-#[command(name = "align-agent", version, about = "Runs Minecraft servers as their parent process; managed by the Align GUI over SSH")]
+#[command(name = "align-agent", version = util::VERSION, about = "Runs Minecraft servers as their parent process; managed by the Align GUI over SSH")]
 struct Cli {
     #[command(subcommand)]
     cmd: Cmd,

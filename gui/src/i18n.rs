@@ -244,9 +244,9 @@ mod tests {
 
     #[test]
     fn formats_in_both_languages() {
-        let args = [("host", "h:1".to_string()), ("agent", "ssh:me".to_string())];
-        assert_eq!(fill(text(Language::EnUs, "conn.connected_as"), &args), "Connected to h:1 as ssh:me");
-        assert_eq!(fill(text(Language::ZhTw, "conn.connected_as"), &args), "已連線到 h:1，身分 ssh:me");
+        let args = [("host", "h:1".to_string()), ("version", "0.1.0.0".to_string()), ("agent", "ssh:me".to_string())];
+        assert_eq!(fill(text(Language::EnUs, "conn.connected_as"), &args), "Connected to h:1, agent version 0.1.0.0, as ssh:me");
+        assert_eq!(fill(text(Language::ZhTw, "conn.connected_as"), &args), "已連線到 h:1，agent 版本 0.1.0.0，身分 ssh:me");
         // Braces in an argument are not read as names; unknown names stay.
         assert_eq!(fill("{a} {b}", &[("a", "{b}".into())]), "{b} {b}");
         assert_eq!(

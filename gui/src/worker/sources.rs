@@ -71,9 +71,10 @@ pub fn connected(st: &mut State, tx: &Events, id: String, attempt: u64, host: St
     match *r {
         Ok(c) => {
             src.handle = Some(c.handle());
-            src.conn = Conn::Connected { host: host.clone(), identity: c.identity.clone() };
+            src.conn = Conn::Connected { host: host.clone(), identity: c.identity.clone(), version: c.version.clone() };
+            let version = c.version.clone();
             src.client = Some(c);
-            st.message = format!("{}: {}", src.name, trf("conn.connected", &[("host", &host)]));
+            st.message = format!("{}: {}", src.name, trf("conn.connected", &[("host", &host), ("version", &version)]));
             st.put_src((i, src));
             if st.admin == id {
                 core_jars::list(st, tx);

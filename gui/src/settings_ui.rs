@@ -428,7 +428,7 @@ pub fn init(ctx: &Ctx, ui: &AppWindow, s: &Settings) {
     sw.set_appearance(config::index_of(&config::APPEARANCES, &s.appearance));
     sw.set_font(config::index_of(&config::FONTS, &s.font));
     sw.set_language(config::index_of(&config::LANGUAGES, &s.language));
-    sw.set_version(env!("CARGO_PKG_VERSION").into());
+    sw.set_version(include_str!("../../agent/src/version.txt").trim().into());
     sw.set_config_path(config::path().map(|p| p.display().to_string()).unwrap_or_default().into());
     sw.set_conn_text(tr("conn.not_connected").into());
     ctx.sync_sources();

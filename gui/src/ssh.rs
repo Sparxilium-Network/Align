@@ -198,6 +198,8 @@ pub struct Client {
     peer: Peer<RoleClient>,
     /// Audit identity the agent gives this key.
     pub identity: String,
+    /// Version of the agent; "?" when it does not say.
+    pub version: String,
 }
 
 pub struct ConnectOptions {
@@ -273,7 +275,12 @@ impl Client {
         } else {
             format!("ssh:{}", comment.chars().filter(|c| !c.is_control()).take(64).collect::<String>())
         };
-        Ok(Self { ssh: Arc::new(ssh), _svc: svc, peer, identity })
+        let ssh = Arc::new(ssh);
+        let handle = Handle { peer: peer.clone(), ssh: ssh.clone() };
+        let info = tokio::time::timeout(CONNECT_TIMEOUT, handle.call_json("server_info", serde_json::json!({}))).await;
+        // Shown in one line, so a strange answer is cut.
+        let version: String = info.ok().and_then(Result::ok).and_then(|v| Some(v["version"].as_str()?.chars().take(20).collect())).unwrap_or_else(|| "?".into());
+        Ok(Self { ssh, _svc: svc, peer, identity, version })
     }
 
     pub fn handle(&self) -> Handle {
@@ -508,6 +515,7 @@ mod tests {
         assert!(h.call_json("instance_list", serde_json::json!({})).await.unwrap().is_array());
         let info = h.call_json("server_info", serde_json::json!({})).await.unwrap();
         assert!(info["version"].is_string() && info["java_runtimes"].is_array());
+        assert_eq!(info["version"], c.version.as_str());
         println!("identity {}", c.identity);
         c.close().await;
     }

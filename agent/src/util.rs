@@ -77,6 +77,10 @@ pub fn truncate_tail(s: &str, max: usize) -> String {
     format!("…(truncated, showing last {max} bytes)\n{}", &s[start..])
 }
 
+/// Version of Align, shared with the GUI, which includes the same file. The last number goes up
+/// with every change to the code. Cargo allows three numbers only, so it is kept here.
+pub const VERSION: &str = include_str!("version.txt").trim_ascii();
+
 /// User-Agent for outgoing requests (Adoptium, PaperMC): PaperMC requires a
 /// name and a contact URL.
 pub const USER_AGENT: &str =
@@ -99,6 +103,12 @@ pub fn sha256_hex(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn version_has_four_numbers() {
+        let n: Vec<_> = VERSION.split('.').map(|x| x.parse::<u16>()).collect();
+        assert!(n.len() == 4 && n.iter().all(Result::is_ok), "{VERSION}");
+    }
 
     #[test]
     fn names() {

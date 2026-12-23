@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`3f2a426`
+> 最後修改：2026-12-23 ｜ 基於 commit：`60edb52`
 
 [English](../PROJECT-DEV.md)
 
@@ -111,6 +111,10 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 - 控制項與 `Palette` 從 `widgets.slint` 匯入，不要用 `std-widgets.slint` 的版本；`ListView` 與 `ScrollView` 仍用標準元件。
 - 顏色一律取自 `Theme`，不要寫死色碼。
 - 新增畫面後，四種組合都要檢查。
+
+## 版本號
+
+`agent/src/version.txt` 記錄 agent 與 GUI 共用的版本號，共四個數字，例如 `0.1.0.0`。每個有更動程式碼的 commit 都要把最後一個數字加 1，只改文件的不用。`Cargo.toml` 裡的版本不作此用途，因為 Cargo 只允許三個數字。GUI 在「關於」頁顯示自己的版本，連線時顯示 agent 的版本；agent 沒有跟著重建時，兩者會不同。
 
 ## 建置與測試
 

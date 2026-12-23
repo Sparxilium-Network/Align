@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-23 | Base commit: `3f2a426`
+> Last modified: 2026-12-23 | Base commit: `60edb52`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -113,6 +113,14 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 light set. Take controls and `Palette` from `widgets.slint`, not from `std-widgets.slint`, and
 colors from `Theme`, never as literals. `ListView` and `ScrollView` still come from the
 standard widgets. Check a new screen in all four combinations.
+
+## Version
+
+`agent/src/version.txt` holds the version of the agent and the GUI, four numbers such as
+`0.1.0.0`. Every commit that changes code raises the last number by one; commits that only
+change documents do not. The versions in the `Cargo.toml` files are not used for this, because
+Cargo allows three numbers only. The GUI shows its own version on the About page and the
+agent's when it connects; they differ when the agent has not been rebuilt since.
 
 ## Build and test
 

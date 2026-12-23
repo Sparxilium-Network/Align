@@ -47,6 +47,8 @@ pub enum Conn {
     Connected {
         host: String,
         identity: String,
+        /// Of the agent.
+        version: String,
     },
     Failed(String),
 }
@@ -65,7 +67,9 @@ impl Conn {
         match self {
             Conn::Idle => tr("conn.not_connected").into(),
             Conn::Connecting(h) => trf("conn.connecting", &[("host", h)]),
-            Conn::Connected { host, identity } => trf("conn.connected_as", &[("host", host), ("agent", identity)]),
+            Conn::Connected { host, identity, version } => {
+                trf("conn.connected_as", &[("host", host), ("version", version), ("agent", identity)])
+            },
             Conn::Failed(t) => t.clone(),
         }
     }
