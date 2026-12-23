@@ -1,6 +1,6 @@
 # 部署 Align agent
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`3c7eaa7`
+> 最後修改：2026-12-23 ｜ 基於 commit：`24ee9d1`
 
 [English](../DEPLOY.md)
 
@@ -31,7 +31,7 @@ sudo ./setup.sh
 | Minecraft EULA | 否 | 只有新建伺服器時需要。匯入的伺服器沿用它自己的 `eula.txt`。 |
 | 管理員金鑰 | – | 用方向鍵和空白鍵勾選。清單包含已允許的金鑰，以及這台主機各帳號 `authorized_keys` 裡的金鑰（不會自動勾選）。也可以貼上公鑰，也就是 GUI 所用私鑰旁邊那個 `.pub` 檔的內容。支援 Ed25519、ECDSA P-384 或 P-521。 |
 
-金鑰清單由 [gum](https://github.com/charmbracelet/gum) 顯示，系統套件庫有的話會用 apt 自動安裝。沒有 gum，或以 `sudo ALIGN_SETUP_PLAIN=1 ./setup.sh` 執行時，同一步驟改用純文字提示。要移除金鑰，重新執行 `sudo ./setup.sh` 並取消勾選。
+金鑰清單由 [gum](https://github.com/charmbracelet/gum) 顯示，系統套件庫有的話會用 apt 自動安裝。沒有 gum，或以 `sudo ALIGN_SETUP_PLAIN=1 ./setup.sh` 執行時，同一步驟改用純文字提示。要移除金鑰，執行 `sudo ./setup.sh settings` 並取消勾選。
 
 腳本完成的事：
 
@@ -42,7 +42,7 @@ sudo ./setup.sh
 
 最後會印出 SSH 主機金鑰指紋。第一次連線時，請和 GUI 顯示的指紋比對。
 
-`git pull` 之後執行 `sudo ./setup.sh upgrade`：保留所有設定，重新建置後重啟。
+已經安裝過的主機執行 `sudo ./setup.sh` 時，會先問要「只升級」（保留所有設定，重新建置後重啟）還是「更改設定」。用 `sudo ./setup.sh upgrade` 或 `sudo ./setup.sh settings` 可以略過這個問題。`git pull` 之後選擇升級即可。
 
 重啟或升級 agent 時，它管理的伺服器都會停止。只有開啟自動啟動的會自己再啟動，其他的要從 GUI 手動啟動。
 

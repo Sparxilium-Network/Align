@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Align agent setup, run in this directory:
-#   sudo ./setup.sh            first install, or change settings (current values are defaults)
+#   sudo ./setup.sh            first install; later it asks which of these two to do:
 #   sudo ./setup.sh upgrade    after git pull: keep settings, rebuild and restart
+#   sudo ./setup.sh settings   change settings (current values are defaults), rebuild and restart
 #
 # It asks for: the data folder, the SSH address for the GUI, the GUI admin key(s), and the
 # Minecraft EULA. Then it writes the settings, prepares the folders and starts the container.
@@ -245,8 +246,36 @@ check_data_folder() {
     fail "$d is not empty and not an Align data folder; use a new folder, e.g. $d/align"
 }
 
+# choose_mode: ask what to do on a host that is already set up; Enter upgrades
+choose_mode() {
+  local a up="Upgrade only: keep every setting" change="Change settings"
+  bold "Align is already set up on this host. What do you want to do?"
+  echo "  Both rebuild the agent. If it restarts, the servers it runs stop; only those with"
+  echo "  autostart on start again."
+  if [ -z "${ALIGN_SETUP_PLAIN:-}" ] && [ -t 0 ] && [ -t 1 ] && command -v gum >/dev/null; then
+    a=$(gum choose --header "" "$up" "$change") || fail "cancelled; nothing was changed"
+    if [ "$a" = "$change" ]; then MODE=settings; else MODE=upgrade; fi
+    return
+  fi
+  echo "    1) $up"
+  echo "    2) $change"
+  while :; do
+    a=
+    read -r -p "  1 or 2, q to quit [1]: " a </dev/tty || fail "no answer; run: sudo ./setup.sh upgrade | settings"
+    case $a in
+      "" | 1) MODE=upgrade; return ;;
+      2) MODE=settings; return ;;
+      [Qq]) fail "cancelled; nothing was changed" ;;
+    esac
+  done
+}
+
 MODE=${1:-}
-case $MODE in "" | upgrade) ;; *) echo "Usage: sudo ./setup.sh [upgrade]" >&2; exit 2 ;; esac
+case $MODE in "" | upgrade | settings) ;; *) echo "Usage: sudo ./setup.sh [upgrade | settings]" >&2; exit 2 ;; esac
+# The container tells: settings alone may be left from a first install that was cancelled halfway.
+if [ -z "$MODE" ] && docker inspect align >/dev/null 2>&1; then
+  choose_mode
+fi
 
 bold "1. Docker"
 command -v docker >/dev/null || fail "docker is not installed (https://docs.docker.com/engine/install/)."

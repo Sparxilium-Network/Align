@@ -2,7 +2,7 @@
 # process and talks to the Align GUI over SSH. It never assigns ports or rewrites server
 # settings: servers listen on whatever their own server.properties / velocity.toml say.
 #
-#   sudo ./setup.sh            first install / change settings
+#   sudo ./setup.sh            first install; later asks: upgrade or change settings
 #   sudo ./setup.sh upgrade    after git pull: keep settings, rebuild, restart
 #   sudo ./align-import.sh     move an existing server folder in (rename, no copy)
 #
