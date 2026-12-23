@@ -71,6 +71,8 @@ load_settings() {
       ok "created $SETTINGS"
     fi
   fi
+  # A template checked out with Windows line breaks would put them into every value.
+  sed -i 's/\r$//' "$SETTINGS"
   chown root:root "$SETTINGS"; chmod 600 "$SETTINGS"
 }
 # ask PROMPT DEFAULT: read a line, default on empty
@@ -83,8 +85,9 @@ ask() {
 # ---- GUI admin keys ----------------------------------------------------------
 # kblobs/klines/kdescs: the listed keys (blob, full line, label); ksel: blob -> 1 when allowed
 KEY_RE='(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa|ssh-dss|sk-[a-z0-9@.-]+) [A-Za-z0-9+/]+=*( .*)?$'
+# kopts: blob -> 1 when the line has options (from=, command=, ...), which Align does not support
 kblobs=() klines=() kdescs=() kskipped=()
-declare -A ksel=()
+declare -A ksel=() kopts=()
 TUI=
 
 # ensure_gum: gum (https://github.com/charmbracelet/gum) draws the key list. Installed from the
@@ -102,7 +105,7 @@ ensure_gum() {
 cancelled() { fail "Setup cancelled; the admin keys were not changed."; }
 
 admin_key_count() {
-  grep -cE '^(ssh-ed25519|ecdsa-sha2-nistp(384|521)) ' "$CONF/admin_keys" 2>/dev/null || true
+  grep -cE '^([^#].*[[:blank:]])?(ssh-ed25519|ecdsa-sha2-nistp(384|521)) ' "$CONF/admin_keys" 2>/dev/null || true
 }
 
 # host_login_users: regular accounts that can log in (UID_MIN..UID_MAX, a real shell)
@@ -112,6 +115,12 @@ host_login_users() {
   max=$(awk '$1 == "UID_MAX" {print $2}' /etc/login.defs 2>/dev/null); max=${max:-60000}
   getent passwd | awk -F: -v min="$min" -v max="$max" \
     '$3 >= min && $3 <= max && $7 !~ /(nologin|false|sync)$/ {print $1}' | sort -u
+}
+
+# find_key LINE: "TYPE BLOB COMMENT" out of an authorized_keys line, without options in front.
+# Splits at white space like the agent does.
+find_key() {
+  printf '%s' "$1" | tr -d '\r' | tr -s '[:blank:]' ' ' | grep -oE "(^| )$KEY_RE" | sed 's/^ //' || true
 }
 
 # add_key SOURCE KEYLINE [allow]: list a key once; "allow" ticks it, also when already listed.
@@ -134,15 +143,24 @@ add_key() {
   for i in "${kblobs[@]}"; do [ "$i" = "$blob" ] && return 0; done
   kblobs+=("$blob"); klines+=("$type $blob${comment:+ $comment}")
   # The number keeps labels unique. gum splits --selected at commas, so commas become U+201A.
-  kdescs+=("${#kblobs[@]}. [$1] ${type#ecdsa-sha2-} ${comment//,/‚} $fp")
+  kdescs+=("${#kblobs[@]}. [$1] ${type#ecdsa-sha2-} ${comment//,/‚} $fp${kopts[$blob]:+ (has options)}")
+}
+
+# note_options LINE KEY: remember that LINE restricts KEY with options
+note_options() {
+  local blob=${2#* }
+  case $1 in "${2%% *}"*) ;; *) kopts[${blob%% *}]=1 ;; esac
 }
 
 # collect_keys: keys already allowed (ticked), then keys found in authorized_keys (not ticked)
 collect_keys() {
   local u home f raw key
   while IFS= read -r raw || [ -n "$raw" ]; do
-    key=$(printf '%s' "$raw" | grep -oE "^$KEY_RE" || true)
-    [ -z "$key" ] || add_key allowed "$key" allow || true
+    case $raw in '' | '#'*) continue ;; esac
+    key=$(find_key "$raw")
+    [ -n "$key" ] || continue
+    note_options "$raw" "$key"
+    add_key allowed "$key" allow || true
   done <"$CONF/admin_keys"
   for u in root $(host_login_users); do
     home=$(getent passwd "$u" | cut -d: -f6)
@@ -150,8 +168,10 @@ collect_keys() {
     [ -r "$f" ] || continue
     while IFS= read -r raw || [ -n "$raw" ]; do
       case $raw in '' | '#'*) continue ;; esac
-      key=$(printf '%s' "$raw" | grep -oE "$KEY_RE" || true)
-      [ -z "$key" ] || add_key "$u" "$key" || true
+      key=$(find_key "$raw")
+      [ -n "$key" ] || continue
+      note_options "$raw" "$key"
+      add_key "$u" "$key" || true
     done <"$f"
   done
 }
@@ -222,6 +242,10 @@ write_admin_keys() {
       [ -z "${ksel[${kblobs[$i]}]:-}" ] || printf '%s\n' "${klines[$i]}"
     done
   } >"$tmp"
+  for i in "${!kblobs[@]}"; do
+    [ -z "${ksel[${kblobs[$i]}]:-}" ] || [ -z "${kopts[${kblobs[$i]}]:-}" ] ||
+      warn "options such as from= or command= are not supported and were left out; this key has full control: ${kdescs[$i]}"
+  done
   chown root:root "$tmp"; chmod 644 "$tmp"
   mv "$tmp" "$CONF/admin_keys"
 }

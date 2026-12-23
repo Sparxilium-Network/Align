@@ -35,10 +35,11 @@ done
 SRC=$(readlink -f -- "$1") || fail "$1 does not exist"
 NAME=$2
 
-printf '%s' "$NAME" | grep -qE '^[a-z0-9_-]{1,32}$' || fail "name: 1-32 chars of a-z, 0-9, '_' or '-'"
+printf '%s' "$NAME" | grep -qE '^[a-z0-9][a-z0-9_-]{0,31}$' ||
+  fail "name: 1-32 chars of a-z, 0-9, '_' or '-', starting with a letter or digit"
 [ -d "$SRC" ] && [ ! -L "$1" ] || fail "$1 is not a folder"
 [ -f "$SETTINGS" ] || fail "$SETTINGS does not exist; run setup.sh first"
-DATA=$(sed -n "s/^ALIGN_DATA_HOST=//p" "$SETTINGS" | tail -n1)
+DATA=$(sed -n "s/^ALIGN_DATA_HOST=//p" "$SETTINGS" | tail -n1 | tr -d '\r')
 DATA=$(readlink -m -- "${DATA:-/srv/align}")
 [ -d "$DATA" ] || fail "$DATA does not exist; run setup.sh first"
 DEST_PARENT="$DATA/instances"

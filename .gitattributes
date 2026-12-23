@@ -1,3 +1,2 @@
-*.sh text eol=lf
-*.rs text eol=lf
-*.slint text eol=lf
+# The same line breaks everywhere: the scripts and settings also run on Linux hosts.
+* text=auto eol=lf
