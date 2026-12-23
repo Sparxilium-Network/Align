@@ -206,6 +206,7 @@ fn market(st: &mut State) -> Part {
             n.join(" ")
         })
         .collect();
+    let twin = m.twin.clone();
     let (note, error, page, more) = (m.note.clone(), m.error, m.page as i32, m.more);
     let plan = m.plan.as_ref().filter(|_| show_plan).map(|(_, p)| (plan_rows(p), plan_notes(p), p.needs_confirmation()));
     Box::new(move |ui| {
@@ -237,6 +238,7 @@ fn market(st: &mut State) -> Part {
         }
         g.set_selected(selected);
         g.set_cart_version(cart_version);
+        g.set_twin(twin.into());
         g.set_cart(model(cart_rows));
         g.set_note(note.into());
         g.set_error(error);

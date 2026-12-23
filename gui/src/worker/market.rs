@@ -115,6 +115,7 @@ fn search(st: &mut State, ev: &Events, key: String, site: String, query: String,
     m.seq += 1;
     m.dirty = true;
     m.open = None;
+    m.twin.clear();
     (m.note, m.error) = (String::new(), false);
     m.page = page;
     let target = match target {
@@ -167,6 +168,7 @@ fn open(st: &mut State, ev: &Events, i: usize) {
     m.busy = true;
     m.dirty = true;
     m.open = Some((i, Vec::new()));
+    m.twin.clear();
     (m.note, m.error) = (String::new(), false);
     let seq = m.seq;
     spawn(ev, move || MarketEvent::Releases(seq, i, market::site(&p.provider_id).and_then(|s| s.releases(&p.id, &target))));

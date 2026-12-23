@@ -15,7 +15,7 @@ use crate::{
     model,
     msg::{Cmd, CreateReq, split_key},
     view,
-    worker::{cart::CartCmd, market::MarketCmd},
+    worker::{cart::{CartCmd, Twin}, market::MarketCmd},
 };
 
 type Cmds = mpsc::UnboundedSender<Cmd>;
@@ -129,9 +129,14 @@ fn market(ui: &AppWindow, tx: &Cmds) {
         MarketCmd::Search(key, site.into(), g.get_query().into(), page.max(0) as u32, g.get_tests())
     });
     send!(on_open, |_ui, _key, row| MarketCmd::Open(row.max(0) as usize));
-    send!(on_cart_add, |ui, _key| {
+    send!(on_cart_add, |ui, _key, twin| {
         let g = ui.global::<MarketState>();
-        MarketCmd::Cart(CartCmd::Add(g.get_version().max(0) as usize, g.get_optional()))
+        let twin = match twin.as_str() {
+            "replace" => Twin::Replace,
+            "both" => Twin::Both,
+            _ => Twin::Ask,
+        };
+        MarketCmd::Cart(CartCmd::Add(g.get_version().max(0) as usize, g.get_optional(), twin))
     });
     send!(on_cart_remove, |_ui, _key, i| MarketCmd::Cart(CartCmd::Remove(i.max(0) as usize)));
     send!(on_cart_remove_open, |_ui, _key| MarketCmd::Cart(CartCmd::RemoveOpen));

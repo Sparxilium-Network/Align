@@ -58,6 +58,8 @@ export global MarketState {
     in property <[CartRow]> cart;
     // version of the open project that is in the cart (-1 = none of those listed)
     in property <int> cart-version: -1;
+    // question: the cart has this plugin from the other site ("" = none)
+    in property <string> twin;
     // the right side shows the cart instead of the open project
     in-out property <bool> show-cart;
 
@@ -73,7 +75,8 @@ export global MarketState {
     callback search(int);
     callback open(int);
     callback open-page(string);
-    callback cart-add();
+    // when the other site's plugin of that name is in the cart: "" = ask, "replace", "both"
+    callback cart-add(string);
     callback cart-remove(int);
     callback cart-remove-open();
     callback cart-clear();
@@ -300,12 +303,21 @@ export component MarketDialog inherits Rectangle {
                                 font-size: 12px;
                             }
                             CheckBox { text: T.get("market.optional"); checked <=> MarketState.optional; }
-                            if MarketState.cart-version != MarketState.version: Button {
+                            if MarketState.cart-version != MarketState.version && MarketState.twin == "": Button {
                                 text: shown.in-cart ? T.get("market.cart_change") : T.get("market.cart_add");
                                 icon: Icons.cart;
                                 primary: true;
                                 enabled: !MarketState.busy;
-                                clicked => { MarketState.cart-add(); }
+                                clicked => { MarketState.cart-add(""); }
+                            }
+                            if MarketState.twin != "": VerticalLayout {
+                                spacing: 8px;
+                                Text { text: MarketState.twin; color: Theme.warn; wrap: word-wrap; }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Button { horizontal-stretch: 1; text: T.get("market.twin_replace"); primary: true; enabled: !MarketState.busy; clicked => { MarketState.cart-add("replace"); } }
+                                    Button { horizontal-stretch: 1; text: T.get("market.twin_both"); enabled: !MarketState.busy; clicked => { MarketState.cart-add("both"); } }
+                                }
                             }
                             if MarketState.cart-version == MarketState.version: Button {
                                 text: T.get("market.cart_remove");

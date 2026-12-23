@@ -13,9 +13,20 @@ use crate::{
     worker::market::{MarketEvent, spawn, target},
 };
 
+/// What to do when the cart already has a plugin of the same name from the other site.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Twin {
+    /// Add nothing yet and ask.
+    Ask,
+    /// Take the new one instead.
+    Replace,
+    /// Keep both: the user says they are different plugins.
+    Both,
+}
+
 pub enum CartCmd {
     /// version of the open project, with its optional dependencies
-    Add(usize, bool),
+    Add(usize, bool, Twin),
     /// position in the cart
     Remove(usize),
     /// Take out the open project.
@@ -29,12 +40,19 @@ fn same_project(c: &Choice, provider: &str, project: &str) -> bool {
     c.release.provider_id == provider && c.release.project_id == project
 }
 
+/// Sites write the same name differently ("Vein Miner", "Vein-Miner").
+fn same_title(a: &str, b: &str) -> bool {
+    let letters = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+    a == b || (letters(a) == letters(b) && !letters(a).is_empty())
+}
+
 pub fn command(st: &mut State, ev: &Events, cmd: CartCmd) {
     let Some(key) = st.selected.clone() else { return };
     st.market.dirty = true;
     (st.market.note, st.market.error) = (String::new(), false);
+    st.market.twin.clear();
     match cmd {
-        CartCmd::Add(i, optional) => add(st, i, optional),
+        CartCmd::Add(i, optional, twin) => add(st, i, optional, twin),
         CartCmd::Remove(i) => {
             if let Some(c) = st.market.carts.get_mut(&key).filter(|c| i < c.len()) {
                 c.remove(i);
@@ -56,7 +74,7 @@ pub fn command(st: &mut State, ev: &Events, cmd: CartCmd) {
 }
 
 /// Another version of a project already in the cart takes its place.
-fn add(st: &mut State, i: usize, optional: bool) {
+fn add(st: &mut State, i: usize, optional: bool, twin: Twin) {
     let m = &mut st.market;
     let Some((row, releases)) = &m.open else { return };
     let (Some(p), Some(r), Some(target)) = (m.rows.get(*row), releases.get(i), m.target.clone()) else { return };
@@ -66,10 +84,21 @@ fn add(st: &mut State, i: usize, optional: bool) {
     }
     let choice = Choice { release: r.clone(), title: p.title.clone(), optional, target };
     let cart = m.carts.entry(m.key.clone()).or_default();
-    match cart.iter_mut().find(|c| same_project(c, &p.provider_id, &p.id)) {
-        Some(c) => *c = choice,
-        None => cart.push(choice),
+    if let Some(c) = cart.iter_mut().find(|c| same_project(c, &p.provider_id, &p.id)) {
+        *c = choice;
+        return;
     }
+    let is_twin = |c: &Choice| c.release.provider_id != p.provider_id && same_title(&c.title, &p.title);
+    match (twin, cart.iter().find(|c| is_twin(c))) {
+        (Twin::Ask, Some(c)) => {
+            let site = market::site(&c.release.provider_id).map_or(c.release.provider_id.as_str(), |s| s.name());
+            m.twin = trf("market.twin", &[("plugin", &c.title), ("site", &site)]);
+            return;
+        }
+        (Twin::Replace, _) => cart.retain(|c| !is_twin(c)),
+        _ => {}
+    }
+    cart.push(choice);
 }
 
 fn review(st: &mut State, ev: &Events, key: String) {
@@ -135,22 +164,42 @@ mod tests {
         };
         let picked = |st: &State, key: &str| st.market.carts.get(key).map_or(vec![], |c| c.iter().map(|c| c.release.file_name.clone()).collect());
         open(&mut st, "s/one", "a");
-        command(&mut st, &tx, CartCmd::Add(0, false));
-        command(&mut st, &tx, CartCmd::Add(1, false));
+        command(&mut st, &tx, CartCmd::Add(0, false, Twin::Ask));
+        command(&mut st, &tx, CartCmd::Add(1, false, Twin::Ask));
         assert_eq!(picked(&st, "s/one"), ["a-1.jar"]);
         // Only on the website: refused with a note.
-        command(&mut st, &tx, CartCmd::Add(2, false));
+        command(&mut st, &tx, CartCmd::Add(2, false, Twin::Ask));
         assert!(st.market.error && picked(&st, "s/one") == ["a-1.jar"]);
         open(&mut st, "s/two", "b");
-        command(&mut st, &tx, CartCmd::Add(0, false));
+        command(&mut st, &tx, CartCmd::Add(0, false, Twin::Ask));
         command(&mut st, &tx, CartCmd::RemoveOpen);
         assert!(picked(&st, "s/two").is_empty());
         // Back at the first one its cart is still there.
         open(&mut st, "s/one", "b");
-        command(&mut st, &tx, CartCmd::Add(0, false));
+        command(&mut st, &tx, CartCmd::Add(0, false, Twin::Ask));
         assert_eq!(picked(&st, "s/one"), ["a-1.jar", "b-2.jar"]);
         installed(&mut st, "s/one", &[("x".into(), Link::of(&release("a", "1"))), ("y".into(), Link::of(&release("b", "9")))]);
         assert_eq!(picked(&st, "s/one"), ["b-2.jar"]);
+        // The same name from another site: asked first, then replaced or kept next to it.
+        let other_site = |st: &mut State| {
+            st.market.rows[0].provider_id = "other".into();
+            st.market.rows[0].title = "-B".into();
+            for r in &mut st.market.open.as_mut().unwrap().1 {
+                r.provider_id = "other".into();
+            }
+        };
+        other_site(&mut st);
+        let sites = |st: &State| st.market.carts["s/one"].iter().map(|c| c.release.provider_id.clone()).collect::<Vec<_>>();
+        command(&mut st, &tx, CartCmd::Add(1, false, Twin::Ask));
+        assert!(!st.market.twin.is_empty() && sites(&st) == ["test"]);
+        command(&mut st, &tx, CartCmd::Add(1, false, Twin::Both));
+        assert!(st.market.twin.is_empty() && sites(&st) == ["test", "other"]);
+        // Changing the version afterwards does not ask again.
+        command(&mut st, &tx, CartCmd::Add(0, false, Twin::Ask));
+        assert!(st.market.twin.is_empty() && picked(&st, "s/one") == ["b-2.jar", "b-2.jar"]);
+        command(&mut st, &tx, CartCmd::Remove(1));
+        command(&mut st, &tx, CartCmd::Add(0, false, Twin::Replace));
+        assert_eq!(sites(&st), ["other"]);
         // The instance is gone or runs something else now: nothing is planned.
         command(&mut st, &tx, CartCmd::Review);
         assert!(st.market.error && !st.market.busy);

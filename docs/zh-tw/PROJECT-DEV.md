@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`3e682e4`
+> 最後修改：2026-12-23 ｜ 基於 commit：`f270c78`
 
 [English](../PROJECT-DEV.md)
 
@@ -51,6 +51,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
   - 為一個實例選的版本會一起規劃、一次安裝。每個實例各有一個購物車，只存在記憶體，關閉 GUI 就清空。
   - 選的插件共用依賴；依賴若也在購物車裡，以選的版本為準，不取最新版。
   - 無法規劃的插件會略過，並在檢視畫面列出。裝好的會移出購物車，其餘留著。
+  - 購物車裡已有另一個網站的同名插件時會先詢問：改用新的，或仍要兩個都加入。之後若發現兩個 jar 其實是同一個插件，會在做任何變更前停止安裝。
 - **以 rename 匯入。**
   - `align-import.sh` 以 root 在主機上執行，先確認伺服器沒在跑，再用 `rename(2)` 把資料夾搬到 `/srv/align/instances/<name>`。跨檔案系統時會以 EXDEV 失敗，不會偷偷改成複製。
   - 接著在容器內執行 `align-agent adopt <name>`，寫入 `meta/<name>.json`。

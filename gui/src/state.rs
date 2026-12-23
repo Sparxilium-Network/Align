@@ -180,6 +180,8 @@ pub struct Market {
     pub plan: Option<(String, Plan)>,
     /// Show the plan; pushed once.
     pub show_plan: bool,
+    /// The open project seems to be in the cart from the other site: the question, "" = none.
+    pub twin: String,
     /// Plugins picked to install together, by instance key.
     pub carts: HashMap<String, Vec<Choice>>,
     /// Newer versions for the selected instance, by the installed file's SHA-512.
