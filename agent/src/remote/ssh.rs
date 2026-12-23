@@ -11,12 +11,15 @@
 use std::{
     borrow::Cow,
     collections::HashMap,
-    net::SocketAddr,
+    io,
+    net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
+    pin::Pin,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     },
+    task::Poll,
     time::Duration,
 };
 
@@ -40,9 +43,9 @@ use russh::{
 use serde::Deserialize;
 use serde_json::json;
 use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    net::TcpListener,
-    sync::Semaphore,
+    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadBuf},
+    net::{TcpListener, TcpStream},
+    sync::{OwnedSemaphorePermit, Semaphore, oneshot},
 };
 
 use crate::{instance::Manager, remote::{audit::Audit, mcp::{Agent, AlignRpc}}};
@@ -56,7 +59,13 @@ pub const DOWNLOAD_SUBSYSTEM: &str = "align-download";
 /// Uploads and downloads running at the same time on one connection.
 const MAX_TRANSFERS: usize = 2;
 const MAX_UPLOAD_HEADER: u64 = 1024;
-const MAX_CONNECTIONS: usize = 8;
+/// Logged-in connections at the same time.
+const MAX_SESSIONS: usize = 8;
+/// Connections that have not logged in yet; the oldest one gives way to a new one.
+const MAX_WAITING: usize = 32;
+const MAX_WAITING_PER_ADDRESS: usize = 4;
+/// Time to log in.
+const LOGIN_TIME: Duration = Duration::from_secs(20);
 const MAX_KEYS_FILE: u64 = 1024 * 1024;
 
 /// Algorithms offered: post-quantum hybrid key exchange only, AEAD ciphers only, no
@@ -214,7 +223,9 @@ impl SshService {
     }
 
     async fn accept_loop(self: Arc<Self>, listener: TcpListener, config: Arc<server::Config>) {
-        let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+        let slots = Arc::new(Semaphore::new(MAX_SESSIONS));
+        let waiting = Arc::new(Waiting::default());
+        let mut id = 0u64;
         loop {
             let (socket, peer) = match listener.accept().await {
                 Ok(v) => v,
@@ -224,22 +235,23 @@ impl SshService {
                     continue;
                 }
             };
-            let Ok(permit) = slots.clone().try_acquire_owned() else {
-                tracing::warn!(%peer, "SSH: too many connections; refused");
-                continue;
-            };
             let _ = socket.set_nodelay(true);
+            id += 1;
+            let logged_in = waiting.add(id, peer.ip().to_canonical());
+            let socket = UntilLogin { socket, gate: Some((logged_in, Box::pin(tokio::time::sleep(LOGIN_TIME)))) };
             let handler = Conn {
                 svc: self.clone(),
                 peer,
                 agent: None,
+                login: Login { id, waiting: waiting.clone() },
+                slots: slots.clone(),
+                slot: None,
                 pending: HashMap::new(),
                 mcp_started: false,
                 transfers: Arc::new(AtomicUsize::new(0)),
             };
             let config = config.clone();
             tokio::spawn(async move {
-                let _permit = permit;
                 match server::run_stream(config, socket, handler).await {
                     Ok(running) => {
                         if let Err(e) = running.await {
@@ -262,10 +274,92 @@ impl SshService {
     }
 }
 
+/// Connections that have not logged in, oldest first. They never use up the logged-in slots, so
+/// silent connections cannot lock the admins out.
+#[derive(Default)]
+struct Waiting(Mutex<Vec<(u64, IpAddr, oneshot::Sender<()>)>>);
+
+impl Waiting {
+    /// Add a connection. The receiver gets `()` at login, and an error when the connection has to
+    /// give way to a newer one.
+    fn add(&self, id: u64, ip: IpAddr) -> oneshot::Receiver<()> {
+        let (tx, rx) = oneshot::channel();
+        let mut w = self.0.lock().unwrap();
+        if w.iter().filter(|c| c.1 == ip).count() >= MAX_WAITING_PER_ADDRESS {
+            let i = w.iter().position(|c| c.1 == ip).unwrap_or(0);
+            w.remove(i);
+        } else if w.len() >= MAX_WAITING {
+            w.remove(0);
+        }
+        w.push((id, ip, tx));
+        rx
+    }
+
+    fn take(&self, id: u64) -> Option<oneshot::Sender<()>> {
+        let mut w = self.0.lock().unwrap();
+        let i = w.iter().position(|c| c.0 == id)?;
+        Some(w.remove(i).2)
+    }
+}
+
+/// The socket of a connection; reading fails when it has to end before the login, which ends the
+/// session whatever state it is in.
+struct UntilLogin {
+    socket: TcpStream,
+    /// Login signal from `Waiting` and the deadline; `None` once logged in.
+    gate: Option<(oneshot::Receiver<()>, Pin<Box<tokio::time::Sleep>>)>,
+}
+
+impl AsyncRead for UntilLogin {
+    fn poll_read(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &mut ReadBuf<'_>) -> Poll<io::Result<()>> {
+        if let Some((logged_in, deadline)) = &mut self.gate {
+            match Pin::new(logged_in).poll(cx) {
+                Poll::Ready(Ok(())) => self.gate = None,
+                Poll::Ready(Err(_)) => return Poll::Ready(Err(io::Error::other("too many connections are waiting to log in"))),
+                Poll::Pending if deadline.as_mut().poll(cx).is_ready() => {
+                    return Poll::Ready(Err(io::Error::new(io::ErrorKind::TimedOut, "no login in time")));
+                }
+                Poll::Pending => {}
+            }
+        }
+        Pin::new(&mut self.socket).poll_read(cx, buf)
+    }
+}
+
+impl AsyncWrite for UntilLogin {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.socket).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.socket).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.socket).poll_shutdown(cx)
+    }
+}
+
+/// A connection's place in `Waiting`, given up when the connection ends.
+struct Login {
+    id: u64,
+    waiting: Arc<Waiting>,
+}
+
+impl Drop for Login {
+    fn drop(&mut self) {
+        self.waiting.take(self.id);
+    }
+}
+
 struct Conn {
     svc: Arc<SshService>,
     peer: SocketAddr,
     agent: Option<String>,
+    login: Login,
+    slots: Arc<Semaphore>,
+    /// Held from login to the end of the connection.
+    slot: Option<OwnedSemaphorePermit>,
     pending: HashMap<ChannelId, Channel<Msg>>,
     /// The MCP subsystem runs at most once per connection.
     mcp_started: bool,
@@ -292,6 +386,16 @@ impl server::Handler for Conn {
     async fn auth_publickey(&mut self, _user: &str, key: VerifiedPublicKey<'_>) -> Result<Auth, Self::Error> {
         match self.svc.find(key.public_key) {
             Some(a) => {
+                if self.slot.is_none() {
+                    let Ok(slot) = self.slots.clone().try_acquire_owned() else {
+                        tracing::warn!(peer = %self.peer, agent = %a.agent, "SSH: {MAX_SESSIONS} connections are logged in already; refused");
+                        bail!("too many connections");
+                    };
+                    self.slot = Some(slot);
+                    if let Some(tx) = self.login.waiting.take(self.login.id) {
+                        let _ = tx.send(());
+                    }
+                }
                 tracing::info!(peer = %self.peer, agent = %a.agent, "SSH login");
                 self.agent = Some(a.agent);
                 Ok(Auth::Accept)
@@ -675,6 +779,43 @@ mod tests {
         assert!(log.contains("\"agent\":\"ssh:tester@pc\"") && log.contains("server_info"), "{log}");
         assert!(!log.contains("instance_list"), "GUI polling must not be audited");
         let _ = client.cancel().await;
+    }
+
+    #[tokio::test]
+    async fn silent_connections_do_not_block_a_login() {
+        let dir = tempfile::tempdir().unwrap();
+        let key = new_key("tester@pc");
+        let (addr, _audit) = start(dir.path(), &key.public_key().to_openssh().unwrap()).await;
+        let mut silent = vec![];
+        for _ in 0..MAX_SESSIONS + 4 {
+            silent.push(tokio::net::TcpStream::connect(addr).await.unwrap());
+        }
+        let login = async || {
+            let kex = &[kex::MLKEM768X25519_SHA256, kex::EXTENSION_SUPPORT_AS_CLIENT];
+            let mut h = russh::client::connect(client_config(kex), addr, Client { seen: Default::default() }).await.unwrap();
+            let key = russh::keys::PrivateKeyWithHashAlg::new(Arc::new(key.clone()), None);
+            h.authenticate_publickey("align", key).await.map(|a| (a.success(), h))
+        };
+        let mut sessions = vec![];
+        for _ in 0..MAX_SESSIONS {
+            let (ok, h) = login().await.unwrap();
+            assert!(ok);
+            sessions.push(h);
+        }
+        // The oldest silent one was closed (after the server's greeting).
+        let mut buf = Vec::new();
+        tokio::time::timeout(Duration::from_secs(5), silent[0].read_to_end(&mut buf)).await.expect("closed").ok();
+        // Every slot is taken; one more is refused until another ends.
+        assert!(!matches!(login().await, Ok((true, _))));
+        let h = sessions.pop().unwrap();
+        h.disconnect(russh::Disconnect::ByApplication, "", "en").await.unwrap();
+        for _ in 0..50 {
+            if matches!(login().await, Ok((true, _))) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the slot was not freed");
     }
 
     /// Send one upload over an `align-upload` channel; returns the reply line as JSON.

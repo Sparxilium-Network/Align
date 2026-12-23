@@ -11,6 +11,7 @@
 | `decisions/app-icon.md` | 改用字母 A 圖示的理由、向量原稿與小尺寸處理 | icon, logo, svg, ico |
 | `decisions/plugin-market.md` | 插件從 Modrinth 與 Hangar 安裝更新的做法、購物車、手動上傳多個 jar、圖片與詳細資料、來源紀錄、啟用停用、匯出 | plugin, cart, upload, modrinth, hangar, sha512, disable, export |
 | `decisions/pending-changes.md` | 判斷與標示重新啟動後才生效的變更 | pending, restart, plugin, properties, highlight |
+| `decisions/ssh-connection-limits.md` | 已登入與尚未登入的 SSH 連線分開限制、登入期限 | ssh, connection, limit, login, timeout |
 | `decisions/world-reset.md` | 部分重置只刪區塊、保留種子與玩家資料，終界龍戰鬥重設 | world, reset, seed, legacy, dragon, nbt |
 | `verification/data-loss-fixes.md` | 匯入、setup.sh、世界重置、設定檔編碼修正的驗證結果與未測項目 | import, reset, encoding, verification |
 | `verification/gui-skins.md` | GUI 風格的截圖與互動測試結果、窄視窗已知問題、未測項目 | gui, skin, capture, verification |
