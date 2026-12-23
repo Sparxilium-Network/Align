@@ -76,6 +76,21 @@ fn all_disabled(jars: &[PathBuf]) -> bool {
     !jars.is_empty() && jars.iter().all(|j| j.extension().is_some_and(|x| x == "disabled"))
 }
 
+/// A jar must not be written over another plugin that happens to use the same file name.
+fn refuse_other_plugin(target: &Path, proxy: bool, plugin: &str) -> Result<()> {
+    if target.exists()
+        && let Ok(other) = jarinfo::plugin_info_for(target, proxy)
+        && !other.name.eq_ignore_ascii_case(plugin)
+    {
+        bail!(
+            "plugins/{} already exists and belongs to a different plugin ('{}')",
+            target.file_name().unwrap_or_default().to_string_lossy(),
+            other.name
+        );
+    }
+    Ok(())
+}
+
 impl Manager {
     fn plugins_dir(&self, name: &str) -> PathBuf {
         self.dir(name).join("plugins")
@@ -296,16 +311,7 @@ impl Manager {
         let old = self.jars_of_plugin(&inst.name, &info.name);
         let disabled = all_disabled(&old);
         let target = pdir.join(if disabled { format!("{filename}{DISABLED}") } else { filename.clone() });
-        if target.exists()
-            && let Ok(other) = jarinfo::plugin_info_for(&target, proxy)
-            && !other.name.eq_ignore_ascii_case(&info.name)
-        {
-            bail!(
-                "plugins/{} already exists and belongs to a different plugin ('{}')",
-                target.file_name().unwrap().to_string_lossy(),
-                other.name
-            );
-        }
+        refuse_other_plugin(&target, proxy, &info.name)?;
         let mut backups = Vec::new();
         let mut replaced = Vec::new();
         for j in &old {
@@ -368,7 +374,8 @@ impl Manager {
             .clone();
         let bdir = self.plugin_backup_dir(&inst.name, plugin);
         let src = bdir.join(&latest);
-        let info = jarinfo::plugin_info_for(&src, inst.meta().kind == super::Kind::Velocity)?;
+        let proxy = inst.meta().kind == super::Kind::Velocity;
+        let info = jarinfo::plugin_info_for(&src, proxy)?;
         let original = latest
             .split_once("__")
             .map(|(_, f)| f.to_string())
@@ -378,14 +385,15 @@ impl Manager {
         // Current version becomes a backup too, so a rollback can itself be undone.
         let current = self.jars_of_plugin(&inst.name, plugin);
         let disabled = all_disabled(&current);
+        let filename = if disabled { format!("{filename}{DISABLED}") } else { filename };
+        let target = self.plugins_dir(&inst.name).join(&filename);
+        refuse_other_plugin(&target, proxy, &info.name)?;
         let mut replaced = Vec::new();
         let mut new_backups = Vec::new();
         for j in &current {
             replaced.push(j.file_name().unwrap().to_string_lossy().into_owned());
             new_backups.push(self.backup_jar(&inst.name, plugin, j)?);
         }
-        let filename = if disabled { format!("{filename}{DISABLED}") } else { filename };
-        let target = self.plugins_dir(&inst.name).join(&filename);
         std::fs::rename(&src, &target).or_else(|_| {
             std::fs::copy(&src, &target)?;
             std::fs::remove_file(&src)
@@ -456,6 +464,15 @@ mod tests {
         plugin_jar(&dir.join("plugins/A-2.jar.disabled"), "A", "2");
         mgr.plugin_rollback(&inst, "A", false).await.unwrap();
         assert_eq!(list(), [("A-1.jar.disabled".to_string(), true)]);
+
+        // Another plugin uses the old version's file name by now: both stay as they are.
+        let other = dir.join("plugins/A-2.jar.disabled");
+        plugin_jar(&other, "B", "1");
+        let before = std::fs::read(&other).unwrap();
+        assert!(mgr.plugin_rollback(&inst, "A", false).await.unwrap_err().to_string().contains("different plugin"));
+        assert_eq!(std::fs::read(&other).unwrap(), before);
+        assert!(dir.join("plugins/A-1.jar.disabled").exists());
+        std::fs::remove_file(&other).unwrap();
 
         // Enabling refuses to pick between two jars, or to replace a file.
         plugin_jar(&dir.join("plugins/A-3.jar"), "A", "3");
