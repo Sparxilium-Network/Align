@@ -3,6 +3,7 @@
 | 檔案 | 摘要 | 關鍵字 |
 |------|------|--------|
 | `decisions/architecture.md` | Align 架構：Docker agent 當伺服器父行程、只走 SSH、不管理埠與設定，從 ABMPT 移除的項目，以及非 UTF-8 設定檔的處理 | architecture, docker, ssh, parent-process, abmpt, encoding |
+| `decisions/agent-process-control.md` | 主控台輸出讀取、關閉 agent 時不再啟動伺服器、開機中停止與強制停止 | agent, process, console, encoding, shutdown, boot, stop, force |
 | `decisions/import-by-rename.md` | 匯入既有伺服器用主機端 rename，跨檔案系統預設拒絕，`--allow-copy` 才複製；複製流程與執行中偵測 | import, adopt, rename, exdev, mv, copy, running |
 | `decisions/deployment-trust.md` | 管理員金鑰唯讀掛載、主機金鑰風險、sudo 步驟由使用者執行、資料資料夾檢查、主機設定的位置 | admin_keys, uid, sudo, host-key, security, data-folder, env, settings, upgrade |
 | `decisions/gui-skins.md` | GUI 兩種風格、自製元件的理由與注意事項 | gui, skin, theme, slint, widgets |

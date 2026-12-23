@@ -11,7 +11,7 @@ use std::{
 use anyhow::{Context, Result};
 use regex::Regex;
 use tokio::{
-    io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader},
+    io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader},
     process::{ChildStdin, Command},
     sync::{mpsc, watch},
 };
@@ -54,6 +54,48 @@ pub struct SpawnSpec<'a> {
     pub env: Vec<(String, String)>,
 }
 
+/// Of a longer console line, this much of the start and `LINE_END` of the end are kept. The end
+/// counts: output without a line break in front of it may end with the boot message.
+const MAX_LINE: usize = 32 * 1024;
+const LINE_END: usize = 1024;
+
+/// Next output line without its line break, whatever its encoding (bytes that are not UTF-8 show
+/// as U+FFFD); `None` at the end. The server's output must be read to the end: a closed pipe
+/// breaks its console, and a full one stops the server.
+async fn next_line(r: &mut (impl AsyncBufRead + Unpin)) -> std::io::Result<Option<String>> {
+    let mut line = Vec::new();
+    let mut rest = Vec::new();
+    let mut any = false;
+    loop {
+        let buf = match r.fill_buf().await {
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            b => b?,
+        };
+        if buf.is_empty() {
+            break;
+        }
+        any = true;
+        let end = buf.iter().position(|b| *b == b'\n');
+        let part = &buf[..end.unwrap_or(buf.len())];
+        let (start, more) = part.split_at(part.len().min(MAX_LINE - line.len()));
+        line.extend_from_slice(start);
+        rest.extend_from_slice(more);
+        if rest.len() > LINE_END {
+            rest.drain(..rest.len() - LINE_END);
+        }
+        let used = part.len() + usize::from(end.is_some());
+        r.consume(used);
+        if end.is_some() {
+            break;
+        }
+    }
+    line.append(&mut rest);
+    if line.last() == Some(&b'\r') {
+        line.pop();
+    }
+    Ok(any.then(|| String::from_utf8_lossy(&line).into_owned()))
+}
+
 fn pump<R: AsyncRead + Unpin + Send + 'static>(
     r: R,
     ready_tx: Arc<watch::Sender<bool>>,
@@ -61,8 +103,8 @@ fn pump<R: AsyncRead + Unpin + Send + 'static>(
     recent: Arc<Mutex<VecDeque<String>>>,
 ) {
     tokio::spawn(async move {
-        let mut lines = BufReader::new(r).lines();
-        while let Ok(Some(raw)) = lines.next_line().await {
+        let mut r = BufReader::new(r);
+        while let Ok(Some(raw)) = next_line(&mut r).await {
             let line = crate::util::strip_colors(&raw);
             {
                 let mut rc = recent.lock().unwrap();
@@ -241,5 +283,26 @@ impl ProcHandle {
     pub fn tail_raw(&self, n: usize) -> Vec<String> {
         let r = self.recent.lock().unwrap();
         r.iter().skip(r.len().saturating_sub(n)).cloned().collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn any_output_is_read_to_the_end() {
+        let mut data = b"big5: \xa4\xa4\xff\r\n\n".to_vec();
+        data.extend(std::iter::repeat_n(b'x', MAX_LINE * 3));
+        data.extend(b"Done\nno line break");
+        let mut r = BufReader::with_capacity(1000, &data[..]);
+        let mut lines = vec![];
+        while let Some(l) = next_line(&mut r).await.unwrap() {
+            lines.push(l);
+        }
+        assert!(lines[0].starts_with("big5: \u{fffd}") && !lines[0].ends_with('\r'));
+        assert_eq!((lines[1].as_str(), lines[2].len()), ("", MAX_LINE + LINE_END));
+        assert!(lines[2].ends_with("xDone"));
+        assert_eq!(lines[3..], ["no line break"]);
     }
 }
