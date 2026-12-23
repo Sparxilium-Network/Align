@@ -87,6 +87,10 @@ pub struct Src {
     pub conn: Conn,
     /// Counts connection attempts; a late result of an older attempt is dropped.
     pub attempt: u64,
+    /// Its list and stats are being read.
+    pub polling: bool,
+    /// Something changed meanwhile: read them once more.
+    pub poll_again: bool,
     pub list: Vec<Value>,
     pub stats: Value,
     pub hist: HashMap<String, Hist>,
@@ -239,6 +243,10 @@ pub struct State {
     /// The source shown on the settings page; the core jars belong to it.
     pub admin: String,
     pub action_running: bool,
+    /// The log of this instance is being read.
+    pub log_poll: Option<String>,
+    /// Read it once more after that.
+    pub log_again: bool,
     pub message: String,
     pub console: Console,
     pub plugins: Plugins,
@@ -319,6 +327,8 @@ impl State {
     /// End a source's session and forget what came from it.
     pub fn drop_session(&mut self, src: &mut Src) {
         src.handle = None;
+        src.polling = false;
+        src.poll_again = false;
         if let Some(c) = src.client.take() {
             tokio::spawn(c.close());
         }

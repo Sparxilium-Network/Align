@@ -56,6 +56,7 @@
   "conn.needs_passphrase": "This key needs its passphrase.",
   "conn.not_connected": "Not connected",
   "conn.passphrase_asked": "This key has a passphrase; you will be asked when connecting.",
+  "conn.no_answer": "no answer within 20 seconds",
   "conn.port": "SSH port",
   "conn.private_key": "Private key",
   "conn.rescan": "Rescan",

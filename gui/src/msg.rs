@@ -101,10 +101,24 @@ pub enum Cmd {
     Download(String, Vec<String>, PathBuf),
 }
 
+/// What a source answered to a status read.
+pub struct Polled {
+    /// The connection is gone.
+    pub closed: bool,
+    /// Add a chart point.
+    pub sample: bool,
+    pub list: Result<Value, String>,
+    pub stats: Result<Value, String>,
+}
+
 /// Instance events carry the instance key; source events the source id.
 pub enum Event {
     /// source, attempt, host, result
     Connected(String, u64, String, Box<Result<Client, ConnectError>>),
+    /// source, attempt, list and stats
+    Polled(String, u64, Polled),
+    /// instance, log, plugins
+    LogPolled(String, Result<String, String>, Result<Value, String>),
     ActionDone(String),
     /// Instance, command id, result.
     ConsoleDone(String, u64, Result<String, String>),
