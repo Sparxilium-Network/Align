@@ -37,16 +37,16 @@ pub struct Links {
 }
 
 impl Links {
-    /// `plugin-sources.json` next to the settings. An unreadable file is set aside, not overwritten.
-    pub fn load() -> Self {
-        let path = config::path().map(|p| p.with_file_name("plugin-sources.json"));
-        let map = path.as_ref().and_then(|p| {
-            let text = std::fs::read(p).ok()?;
-            serde_json::from_slice(&text)
-                .inspect_err(|_| drop(std::fs::rename(p, p.with_extension("json.corrupt"))))
-                .ok()
-        });
-        Self { path, map: map.unwrap_or_default() }
+    /// `plugin-sources.json` next to the settings, and a notice for the user when it is broken. An
+    /// unreadable file is set aside or left alone, never overwritten.
+    pub fn load() -> (Self, Option<String>) {
+        let Some(path) = config::path().map(|p| p.with_file_name("plugin-sources.json")) else {
+            return Default::default();
+        };
+        match config::read_json(&path, |t| serde_json::from_str(t)) {
+            Ok((map, notice)) => (Self { path: Some(path), map }, notice),
+            Err(notice) => (Self::default(), Some(notice)),
+        }
     }
 
     pub fn get(&self, sha512: &str) -> Option<&Link> {

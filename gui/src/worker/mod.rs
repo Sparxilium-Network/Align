@@ -32,7 +32,11 @@ const LOG_LINES: usize = 300;
 pub async fn run(mut rx: mpsc::UnboundedReceiver<Cmd>, ui: Weak<AppWindow>) {
     let (ev_tx, mut ev_rx) = mpsc::unbounded_channel::<Event>();
     let mut st = State::default();
-    st.market.links = crate::market::links::Links::load();
+    let (links, notice) = crate::market::links::Links::load();
+    st.market.links = links;
+    if let Some(n) = notice {
+        st.message = n;
+    }
     let mut tick = tokio::time::interval(POLL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {

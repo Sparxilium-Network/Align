@@ -4,8 +4,9 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 /// One Align agent the GUI connects to. Each source has its own connection.
@@ -195,7 +196,10 @@ pub fn load() -> (Settings, Option<String>) {
     let Some(p) = path() else {
         return (Settings::default(), Some("No user directory; settings are not saved.".into()));
     };
-    load_from(&p)
+    read_json(&p, parse).unwrap_or_else(|notice| {
+        UNREADABLE.store(true, Ordering::Relaxed);
+        (Settings::default(), Some(notice))
+    })
 }
 
 /// Parse a settings file. Unknown fields (such as a source's `kind` in files of older
@@ -206,23 +210,36 @@ fn parse(text: &str) -> serde_json::Result<Settings> {
     Ok(s)
 }
 
-/// Missing file: defaults. Broken file: renamed to `config.json.corrupt`, defaults.
-fn load_from(p: &Path) -> (Settings, Option<String>) {
-    let Ok(text) = std::fs::read_to_string(p) else {
-        return (Settings::default(), None);
+/// Read a JSON file. Missing: the default. Broken (also: not UTF-8): the default, and the file is
+/// kept as `<name>.json.corrupt`. The notice says so. `Err`: the file is there but could be neither
+/// read nor set aside, so nothing may be written over it.
+pub fn read_json<T: Default>(p: &Path, parse: impl FnOnce(&str) -> serde_json::Result<T>) -> Result<(T, Option<String>), String> {
+    let bytes = match std::fs::read(p) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((T::default(), None)),
+        Err(e) => return Err(format!("{} cannot be read ({e}); changes to it are not saved.", p.display())),
     };
-    match parse(&text) {
-        Ok(s) => (s, None),
+    let parsed = std::str::from_utf8(&bytes).map_err(|e| e.to_string()).and_then(|t| parse(t).map_err(|e| e.to_string()));
+    match parsed {
+        Ok(v) => Ok((v, None)),
         Err(e) => {
             let bad = p.with_extension("json.corrupt");
-            let _ = std::fs::rename(p, &bad);
-            (Settings::default(), Some(format!("Settings file was unreadable ({e}); kept as {}.", bad.display())))
+            match std::fs::rename(p, &bad) {
+                Ok(()) => Ok((T::default(), Some(format!("{} was unreadable ({e}); kept as {}.", p.display(), bad.display())))),
+                Err(r) => Err(format!("{} is unreadable ({e}) and cannot be renamed ({r}); changes to it are not saved.", p.display())),
+            }
         }
     }
 }
 
+/// The settings file could not be read: do not write over it.
+static UNREADABLE: AtomicBool = AtomicBool::new(false);
+
 pub fn save(s: &Settings) -> Result<()> {
     let p = path().context("no user directory")?;
+    if UNREADABLE.load(Ordering::Relaxed) {
+        bail!("{} could not be read at the start and is left as it is", p.display());
+    }
     save_to(&p, s)
 }
 
@@ -283,7 +300,7 @@ mod tests {
         save_to(&p, &s).unwrap();
         let text = std::fs::read_to_string(&p).unwrap();
         assert!(!text.contains("kind"));
-        let (back, n) = load_from(&p);
+        let (back, n) = read_json(&p, parse).unwrap();
         assert!(n.is_none());
         assert_eq!(back, s);
         assert_eq!(back.known_fingerprint(&src), Some("SHA256:abc"));
@@ -302,11 +319,18 @@ mod tests {
     fn corrupt_file_is_kept_aside() {
         let d = tmpdir("bad");
         let p = d.join("config.json");
-        std::fs::write(&p, "{broken").unwrap();
-        let (s, n) = load_from(&p);
-        assert_eq!(s, Settings::default());
-        assert!(n.unwrap().contains("unreadable"));
-        assert!(d.join("config.json.corrupt").exists() && !p.exists());
+        let kept = d.join("config.json.corrupt");
+        for broken in [&b"{broken"[..], b"{\"language\":\"\xa4\xa4\"}"] {
+            std::fs::write(&p, broken).unwrap();
+            let (s, n) = read_json(&p, parse).unwrap();
+            assert_eq!(s, Settings::default());
+            assert!(n.unwrap().contains("unreadable"));
+            assert!(std::fs::read(&kept).unwrap() == broken && !p.exists());
+        }
+        // Neither readable nor movable: an error, so that nobody writes over it.
+        std::fs::create_dir(&p).unwrap();
+        assert!(read_json(&p, parse).is_err());
+        assert_eq!(read_json(&d.join("none.json"), parse).unwrap(), (Settings::default(), None));
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -7,6 +7,7 @@
 | `decisions/import-by-rename.md` | 匯入既有伺服器用主機端 rename，跨檔案系統預設拒絕，`--allow-copy` 才複製；複製流程與執行中偵測 | import, adopt, rename, exdev, mv, copy, running |
 | `decisions/deployment-trust.md` | 管理員金鑰唯讀掛載、主機金鑰風險、sudo 步驟由使用者執行、資料資料夾檢查、主機設定的位置 | admin_keys, uid, sudo, host-key, security, data-folder, env, settings, upgrade |
 | `decisions/gui-skins.md` | GUI 兩種風格、自製元件的理由與注意事項 | gui, skin, theme, slint, widgets |
+| `decisions/gui-settings-files.md` | GUI 設定檔損壞或讀不到時的處理 | gui, settings, config, corrupt, encoding |
 | `decisions/gui-structure.md` | GUI 程式依職責與分頁拆檔、狀態分組、畫面更新順序與驗證結果；兩邊的模組資料夾 | gui, agent, module, folder, structure, state, worker, refactor |
 | `decisions/app-icon.md` | 改用字母 A 圖示的理由、向量原稿與小尺寸處理 | icon, logo, svg, ico |
 | `decisions/plugin-market.md` | 插件從 Modrinth 與 Hangar 安裝更新的做法、購物車、手動上傳多個 jar、圖片與詳細資料、來源紀錄、啟用停用、匯出 | plugin, cart, upload, modrinth, hangar, sha512, disable, export |
