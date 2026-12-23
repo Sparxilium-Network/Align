@@ -2,14 +2,10 @@
 //! instance has its own cart; carts last until the program closes.
 
 use crate::{
-    i18n::{tr, trf},
-    market::{
-        self,
-        links::Link,
-        plan::{self, Choice},
-    },
+    market::{self, links::Link, plan::{self, Choice}},
     msg::Events,
     state::State,
+    text::i18n::{tr, trf},
     worker::market::{MarketEvent, spawn, target},
 };
 

@@ -27,12 +27,13 @@ use process::{ProcHandle, SpawnSpec};
 
 use crate::{
     config::{Config, DataPaths},
-    jarinfo,
-    fill::{self, Fill},
-    java::{self as javas, Javas},
-    props,
-    redact::Redactor,
-    store::{CoreJars, Uploads},
+    jars::{
+        fill::{self, Fill},
+        jarinfo,
+        java::{self as javas, Javas},
+        store::{CoreJars, Uploads},
+    },
+    text::{props, redact::Redactor},
     util::{self, validate_name},
 };
 
@@ -256,7 +257,7 @@ pub struct InstanceSummary {
 
 #[derive(Debug, Serialize)]
 pub struct CoreDownloadReport {
-    pub core_jar: crate::store::CoreJar,
+    pub core_jar: crate::jars::store::CoreJar,
     pub build: fill::Build,
     /// The same file was already stored under this name.
     pub already_present: bool,
@@ -371,7 +372,7 @@ impl Manager {
             if info.loader != project {
                 bail!("the downloaded jar is {}, not {project}", info.loader);
             }
-            let up = crate::store::UploadMeta {
+            let up = crate::jars::store::UploadMeta {
                 upload_id: id.clone(),
                 filename: b.file.clone(),
                 size: b.size,

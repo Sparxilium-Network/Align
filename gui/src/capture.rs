@@ -39,7 +39,7 @@ fn admin_steps(name: String, core: String) -> Vec<Step> {
     let mut v = Vec::new();
     if std::env::var_os("ALIGN_GUI_CAPTURE_CORE").is_some() {
         v.push(run(|ui, sw| {
-            crate::settings_ui::show(ui, Some(1));
+            crate::ui::settings_ui::show(ui, Some(1));
             sw.invoke_refresh_core_jars();
         }));
         v.push(Step::Wait);
@@ -223,7 +223,7 @@ fn steps(select: Option<String>) -> Vec<Step> {
         v.extend(input_steps(&script));
         return v;
     }
-    v.push(run(|ui, _| crate::settings_ui::show(ui, Some(0))));
+    v.push(run(|ui, _| crate::ui::settings_ui::show(ui, Some(0))));
     v.push(Step::SaveSettings("settings-connection.png"));
     // ALIGN_GUI_CAPTURE_SOURCES=<id>,<id>: show each source's connection tab.
     if let Ok(ids) = std::env::var("ALIGN_GUI_CAPTURE_SOURCES") {
@@ -256,7 +256,7 @@ fn input_steps(script: &str) -> Vec<Step> {
         let arg = arg.to_string();
         let number = arg.parse::<i32>().unwrap_or(0);
         v.push(match op.trim() {
-            "page" => run(move |ui, _| crate::settings_ui::show(ui, Some(number))),
+            "page" => run(move |ui, _| crate::ui::settings_ui::show(ui, Some(number))),
             "main" => run(|ui, _| ui.global::<WindowCtl>().set_view(0)),
             "tab" => run(move |ui, _| ui.set_detail_tab(number)),
             "dialog" => run(move |ui, _| {
@@ -411,7 +411,7 @@ fn console_steps() -> Vec<Step> {
     let set = |dark: bool| {
         move |ui: &AppWindow, _: &SettingsState| {
             let lines: Vec<LogLine> = SAMPLE_CONSOLE.iter().map(|(t, l)| LogLine { text: (*t).into(), level: *l }).collect();
-            let md = crate::view::log_markdown(&lines, dark);
+            let md = crate::ui::view::log_markdown(&lines, dark);
             ui.set_log_text(slint::StyledText::from_markdown(&md).unwrap_or_else(|_| slint::StyledText::from_plain_text(&md)));
             // The log view takes new text when the serial changes.
             ui.set_log_serial(ui.get_log_serial() + 1000);

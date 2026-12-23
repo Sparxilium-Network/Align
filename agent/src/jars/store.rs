@@ -8,10 +8,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    jarinfo,
-    util::{self, validate_name},
-};
+use crate::{jars::jarinfo, util::{self, validate_name}};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UploadMeta {

@@ -1,19 +1,10 @@
-mod audit;
 mod config;
-mod fill;
 mod fsguard;
 mod instance;
-mod jarinfo;
-mod java;
-mod logs;
-mod mask;
-mod mcp;
-mod props;
-mod redact;
+mod jars;
+mod remote;
 mod slp;
-mod ssh;
-mod store;
-mod upload;
+mod text;
 mod util;
 
 use std::{sync::Arc, time::Duration};
@@ -21,7 +12,7 @@ use std::{sync::Arc, time::Duration};
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 
-use crate::{audit::Audit, instance::Manager, redact::Redactor};
+use crate::{instance::Manager, remote::{audit::Audit, ssh}, text::redact::Redactor};
 
 #[derive(Parser)]
 #[command(name = "align-agent", version = util::VERSION, about = "Runs Minecraft servers as their parent process; managed by the Align GUI over SSH")]

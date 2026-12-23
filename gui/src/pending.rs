@@ -7,7 +7,10 @@ use std::{cell::RefCell, collections::BTreeMap};
 use serde_json::Value;
 use slint::ComponentHandle;
 
-use crate::{AppWindow, Pending, i18n::trf};
+use crate::{
+    AppWindow, Pending,
+    text::i18n::trf,
+};
 
 /// (kind, name) -> how it changed; settings also have the value still in use.
 #[derive(Default, PartialEq, Clone)]

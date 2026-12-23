@@ -3,10 +3,10 @@
 use serde_json::{Value, json};
 
 use crate::{
-    i18n::trf,
     msg::{CreateReq, Event, Events, key_of, split_key},
     state::{CreateState, State},
-    view,
+    text::i18n::trf,
+    ui::view,
 };
 
 /// The source chosen in the create dialog: read its core jars.

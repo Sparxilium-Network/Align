@@ -25,7 +25,7 @@ use russh::{
 };
 use serde_json::Value;
 
-use crate::i18n::{tr, trf};
+use crate::text::i18n::{tr, trf};
 
 const SUBSYSTEM: &str = "align-rpc";
 const UPLOAD_SUBSYSTEM: &str = "align-upload";
@@ -269,7 +269,7 @@ impl Client {
             .map_err(|_| ConnectError::Timeout)?
             .map_err(|e| ConnectError::Network(format!("MCP: {e}")))?;
         let peer = svc.peer().clone();
-        // Same rule as the agent (ssh.rs: parse_admin_keys).
+        // Same rule as the agent (remote/ssh.rs: parse_admin_keys).
         let identity = if comment.is_empty() {
             format!("ssh:{}", &key_fp[..key_fp.len().min(19)])
         } else {

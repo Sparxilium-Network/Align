@@ -3,10 +3,10 @@
 use serde_json::{Map, Value, json};
 
 use crate::{
-    i18n::trf,
     msg::{Event, Events},
     state::State,
-    view,
+    text::i18n::trf,
+    ui::view,
 };
 
 pub fn load(st: &mut State, ev: &Events, key: String) {

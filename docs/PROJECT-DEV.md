@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-23 | Base commit: `3c7eaa7`
+> Last modified: 2026-12-23 | Base commit: `d672423`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -70,35 +70,32 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 |---|---|
 | `main.rs` | `serve`, `adopt`, `fingerprint` subcommands; shutdown stops every server |
 | `config.rs` | `ALIGN_*` settings and the data folder layout |
-| `ssh.rs` | SSH server, admin keys, the three subsystems |
-| `mcp.rs` | Tool definitions (`AlignRpc`) and the audit wrapper |
 | `instance/mod.rs` | Instance registry, create/adopt/update/delete, start/stop, console |
 | `instance/process.rs` | Child process, output capture, ready and exit detection |
 | `instance/{files,properties,plugins,world,download,stats}.rs` | File tools, typed server.properties, plugin deploy/rollback and enable/disable (`.jar.disabled`), world reset, staged downloads, /proc usage |
 | `instance/pending.rs` | What changed since a running instance started and waits for a restart |
-| `slp.rs` | Server List Ping (player count) |
-| `fill.rs`, `java.rs` | PaperMC downloads; Adoptium Java downloads (SHA-256 and GPG checked) |
-| `store.rs`, `upload.rs` | Core jar store, upload and download staging |
-| `audit.rs`, `redact.rs` | Audit log; output scrubbing hook |
-| `fsguard.rs` | Keeps file paths inside the instance folder |
-| `jarinfo.rs`, `props.rs`, `logs.rs`, `util.rs` | Jar inspection; `server.properties` editing; log parsing; helpers |
-| `mask.rs` | Masking of secrets in config files, from ABMPT; switched off in Align (every caller is an admin) |
+| `remote/{ssh,mcp}.rs` | SSH server, admin keys, the three subsystems; tool definitions (`AlignRpc`) and the audit wrapper |
+| `remote/{upload,audit}.rs` | Upload and download staging; audit log |
+| `jars/{fill,java,store}.rs` | PaperMC downloads; Adoptium Java downloads (SHA-256 and GPG checked); core jar store |
+| `jars/jarinfo.rs` | What a plugin or core jar says about itself |
+| `text/{props,logs}.rs` | `server.properties` editing; log parsing |
+| `text/{redact,mask}.rs` | Output scrubbing hook; masking of secrets in config files, from ABMPT, switched off in Align (every caller is an admin) |
+| `fsguard.rs`, `slp.rs`, `util.rs` | Keeps file paths inside the instance folder; Server List Ping (player count); helpers |
 
 ## GUI modules (`gui`)
 
 | File | Role |
 |---|---|
-| `src/main.rs`, `src/callbacks.rs` | Startup; what the buttons and fields of each tab do |
+| `src/main.rs`, `src/config.rs` | Startup; settings file |
 | `src/msg.rs`, `src/state.rs` | Commands and events between window and worker; the worker's state, one part per tab |
 | `src/worker/` | The worker loop and polling (`mod.rs`); commands and their results, one file per tab or dialog |
 | `src/market/` | Modrinth and Hangar clients, install plans with dependencies, checked downloads, pictures, export. Blocking; taken over from Smart Plugin Assistant |
-| `src/push.rs` | Copies the state into the window |
+| `src/ui/{callbacks,push}.rs` | What the buttons and fields of each tab do; copies the state into the window |
+| `src/ui/{view,settings_ui,window}.rs` | Agent data to window rows; the settings page; moving, resizing and closing the frameless window |
+| `src/text/i18n.rs` | Texts from `locales/*.json` (same keys in both) |
+| `src/text/{highlight,ansi}.rs` | Colors of the config editor and of the console |
 | `src/pending.rs` | Marks changes the running server has not taken over yet, in the list, tabs and rows |
 | `src/ssh.rs` | SSH client: host key pinning, keys, the three subsystems |
-| `src/view.rs`, `src/settings_ui.rs` | Agent data to window rows; the settings page |
-| `src/config.rs`, `src/i18n.rs` | Settings file; texts from `locales/*.json` (same keys in both) |
-| `src/window.rs` | Moving, resizing and closing the frameless window |
-| `src/highlight.rs`, `src/ansi.rs` | Colors of the config editor and of the console |
 | `src/capture.rs` | Screenshots of a running window (`capture` feature only) |
 | `ui/theme.slint` | Colors, radii and sizes of both skins, dark and light |
 | `ui/widgets.slint`, `ui/icons.slint` | Buttons, fields, dropdowns, tabs; line icons |

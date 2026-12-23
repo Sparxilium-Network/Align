@@ -9,12 +9,11 @@ use tokio::sync::mpsc;
 use crate::{
     AppWindow, FileRow, MarketState, UploadState,
     config::{self, Settings},
-    highlight,
-    i18n::{tr, trf},
     market::{self, http},
     model,
     msg::{Cmd, CreateReq, split_key},
-    view,
+    text::{highlight, i18n::{tr, trf}},
+    ui::view,
     worker::{cart::{CartCmd, Twin}, market::MarketCmd},
 };
 

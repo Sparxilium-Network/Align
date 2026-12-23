@@ -45,7 +45,7 @@ use tokio::{
     sync::Semaphore,
 };
 
-use crate::{audit::Audit, instance::Manager, mcp::{Agent, AlignRpc}};
+use crate::{instance::Manager, remote::{audit::Audit, mcp::{Agent, AlignRpc}}};
 
 /// Subsystem name the GUI requests.
 pub const SUBSYSTEM: &str = "align-rpc";
@@ -413,11 +413,11 @@ async fn upload(svc: &SshService, agent: &str, channel: Channel<Msg>) -> Result<
             .map_err(|e| format!("bad upload header (expected {{\"filename\", \"size\"}} and a newline): {e}"))?;
         let max = svc.mgr.cfg.max_upload_bytes;
         if h.size > max {
-            let e = crate::upload::too_large(max).message().to_string();
+            let e = crate::remote::upload::too_large(max).message().to_string();
             svc.audit.record(agent, None, "upload", json!({"filename": h.filename}), &Err(e.clone()));
             return Err(e);
         }
-        crate::upload::receive(&svc.mgr, &svc.audit, agent, &h.filename, (&mut r).take(h.size), Some(h.size))
+        crate::remote::upload::receive(&svc.mgr, &svc.audit, agent, &h.filename, (&mut r).take(h.size), Some(h.size))
             .await
             .map_err(|e| e.message().to_string())
     }
@@ -603,9 +603,9 @@ mod tests {
     async fn start(dir: &Path, admin_line: &str) -> (SocketAddr, Arc<Audit>) {
         let cfg = test_config(dir);
         let paths = cfg.paths();
-        let mgr = Manager::new(cfg, crate::redact::Redactor::default()).unwrap();
+        let mgr = Manager::new(cfg, crate::text::redact::Redactor::default()).unwrap();
         std::fs::write(dir.join("admin_keys"), admin_line).unwrap();
-        let audit = Arc::new(Audit::new(paths.audit_file(), crate::redact::Redactor::default()));
+        let audit = Arc::new(Audit::new(paths.audit_file(), crate::text::redact::Redactor::default()));
         let addr = SshService {
             listen: "127.0.0.1:0".parse().unwrap(),
             keys_file: dir.join("admin_keys"),

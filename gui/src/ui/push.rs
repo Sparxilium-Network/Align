@@ -4,15 +4,15 @@ use serde_json::Value;
 use slint::{ComponentHandle, Model, SharedString, Weak};
 
 use crate::{
-    AppWindow, CartRow, InstRow, MarketRow, MarketState, PlanRow, ReplaceRow, SettingsState, SourceRow, UploadState, highlight, i18n,
-    i18n::{tr, trf},
+    AppWindow, CartRow, InstRow, MarketRow, MarketState, PlanRow, ReplaceRow, SettingsState,
+    SourceRow, UploadState,
     market::{api::{Confidence, Project}, plan::Plan},
     model,
     msg::{key_of, split_key},
     pending::Changes,
-    settings_ui,
     state::State,
-    view,
+    text::{highlight, i18n::{self, tr, trf}},
+    ui::{settings_ui, view},
 };
 
 /// One part of the window's content, taken from the state; applied on the UI thread, where

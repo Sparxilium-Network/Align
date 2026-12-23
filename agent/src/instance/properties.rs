@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 
 use super::{BootReport, Instance, Manager, StopReport, world};
-use crate::{mask, props, util};
+use crate::{text::{mask, props}, util};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]

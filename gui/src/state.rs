@@ -8,12 +8,12 @@ use serde_json::Value;
 
 use crate::{
     CoreJarRow, FileRow, LogLine,
-    i18n::{tr, trf},
     market::{api::{Project, Release, TargetEnvironment}, images::Pixels, links::Links, plan::{Choice, Plan}},
     msg::split_key,
     ssh::{Client, Handle},
+    text::i18n::{tr, trf},
+    ui::view,
     worker::plugins::Ready,
-    view,
 };
 
 /// Chart points kept per instance (6 minutes at the worker's poll interval).

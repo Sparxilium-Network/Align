@@ -6,17 +6,11 @@ use std::{collections::HashMap, path::PathBuf};
 use serde_json::{Value, json};
 
 use crate::{
-    i18n::{tr, trf},
-    market::{
-        self, Installed, Origins, Updates,
-        api::{ApiResult, Project, Release, SearchRequest, TargetEnvironment},
-        download, export, images,
-        links::Link,
-        plan::{self, Choice, Item, Plan},
-    },
+    market::{self, Installed, Origins, Updates, api::{ApiResult, Project, Release, SearchRequest, TargetEnvironment}, download, export, images, links::Link, plan::{self, Choice, Item, Plan}},
     msg::{Cmd, Event, Events, split_key},
     ssh::Handle,
     state::State,
+    text::i18n::{tr, trf},
     worker::cart::{self, CartCmd},
 };
 

@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 
-use crate::{audit::Audit, instance::Manager, jarinfo, store::sanitize_jar_filename};
+use crate::{instance::Manager, jars::{jarinfo, store::sanitize_jar_filename}, remote::audit::Audit};
 
 /// A sender that stops sending for this long is dropped.
 const IDLE: Duration = Duration::from_secs(120);

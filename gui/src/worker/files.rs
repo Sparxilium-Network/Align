@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use crate::{
-    i18n::{tr, trf},
     msg::{Event, Events},
     state::State,
-    view,
+    text::i18n::{tr, trf},
+    ui::view,
 };
 
 pub fn load(st: &mut State, ev: &Events, key: String, dir: String) {

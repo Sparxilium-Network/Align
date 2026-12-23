@@ -2,10 +2,10 @@
 
 use crate::{
     config,
-    i18n::{tr, trf},
     msg::{ConnectReq, Event, Events, SourceInfo},
     ssh::{self, Client, ConnectError},
     state::{Conn, Core, Src, State},
+    text::i18n::{tr, trf},
 };
 
 use super::core_jars;

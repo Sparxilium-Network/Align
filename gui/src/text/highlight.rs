@@ -8,7 +8,7 @@
 
 use std::ops::Range;
 
-use crate::view::escape_markdown_into;
+use crate::ui::view::escape_markdown_into;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {

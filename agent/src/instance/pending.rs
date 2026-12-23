@@ -10,7 +10,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::{Instance, Manager, properties};
-use crate::props;
+use crate::text::props;
 
 pub const PROPERTIES: &str = "server.properties";
 

@@ -5,10 +5,10 @@ use std::path::PathBuf;
 use serde_json::{Value, json};
 
 use crate::{
-    i18n::{tr, trf},
     msg::{Event, Events, split_key},
     state::State,
-    view,
+    text::i18n::{tr, trf},
+    ui::view,
     worker::market::MarketEvent,
 };
 

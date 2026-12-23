@@ -13,11 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{
-    audit::Audit,
-    instance::{Dimension, Instance, Manager},
-    logs::Level,
-};
+use crate::{instance::{Dimension, Instance, Manager}, remote::audit::Audit, text::logs::Level};
 
 /// Identity of the caller (`ssh:<key comment or fingerprint>`), attached to each request.
 #[derive(Debug, Clone)]

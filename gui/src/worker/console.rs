@@ -6,7 +6,7 @@ use crate::{
     LogLine,
     msg::{Event, Events},
     state::{State, trim_transcript},
-    view,
+    ui::view,
 };
 
 pub fn send(st: &mut State, ev: &Events, key: String, command: String) {

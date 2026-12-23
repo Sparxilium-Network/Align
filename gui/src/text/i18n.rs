@@ -62,8 +62,8 @@ fn catalog(language: Language) -> &'static BTreeMap<String, String> {
     static ZH: OnceLock<BTreeMap<String, String>> = OnceLock::new();
     static EN: OnceLock<BTreeMap<String, String>> = OnceLock::new();
     let (cache, source) = match language {
-        Language::ZhTw => (&ZH, include_str!("../locales/zh-tw.json")),
-        Language::EnUs => (&EN, include_str!("../locales/en-us.json")),
+        Language::ZhTw => (&ZH, include_str!("../../locales/zh-tw.json")),
+        Language::EnUs => (&EN, include_str!("../../locales/en-us.json")),
     };
     cache.get_or_init(|| serde_json::from_str(source).expect("invalid embedded language catalog"))
 }
@@ -151,31 +151,31 @@ mod tests {
 
     const SOURCES: &[&str] = &[
         include_str!("i18n.rs"),
-        include_str!("main.rs"),
-        include_str!("callbacks.rs"),
-        include_str!("pending.rs"),
-        include_str!("push.rs"),
-        include_str!("state.rs"),
-        include_str!("worker/console.rs"),
-        include_str!("worker/core_jars.rs"),
-        include_str!("worker/files.rs"),
-        include_str!("worker/instances.rs"),
-        include_str!("worker/cart.rs"),
-        include_str!("worker/market.rs"),
-        include_str!("worker/mod.rs"),
-        include_str!("worker/plugins.rs"),
-        include_str!("worker/props.rs"),
-        include_str!("worker/sources.rs"),
-        include_str!("settings_ui.rs"),
-        include_str!("ssh.rs"),
-        include_str!("view.rs"),
-        include_str!("../ui/app.slint"),
-        include_str!("../ui/code_editor.slint"),
-        include_str!("../ui/market.slint"),
-        include_str!("../ui/plugin_details.slint"),
-        include_str!("../ui/upload.slint"),
-        include_str!("../ui/settings.slint"),
-        include_str!("../ui/title_bar.slint"),
+        include_str!("../main.rs"),
+        include_str!("../ui/callbacks.rs"),
+        include_str!("../pending.rs"),
+        include_str!("../ui/push.rs"),
+        include_str!("../state.rs"),
+        include_str!("../worker/console.rs"),
+        include_str!("../worker/core_jars.rs"),
+        include_str!("../worker/files.rs"),
+        include_str!("../worker/instances.rs"),
+        include_str!("../worker/cart.rs"),
+        include_str!("../worker/market.rs"),
+        include_str!("../worker/mod.rs"),
+        include_str!("../worker/plugins.rs"),
+        include_str!("../worker/props.rs"),
+        include_str!("../worker/sources.rs"),
+        include_str!("../ui/settings_ui.rs"),
+        include_str!("../ssh.rs"),
+        include_str!("../ui/view.rs"),
+        include_str!("../../ui/app.slint"),
+        include_str!("../../ui/code_editor.slint"),
+        include_str!("../../ui/market.slint"),
+        include_str!("../../ui/plugin_details.slint"),
+        include_str!("../../ui/upload.slint"),
+        include_str!("../../ui/settings.slint"),
+        include_str!("../../ui/title_bar.slint"),
     ];
 
     /// Keys the code names as `"group.name"` literals (a group is a prefix used in the catalogs).

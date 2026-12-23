@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::{Instance, Manager};
-use crate::{fsguard, mask, util};
+use crate::{fsguard, text::mask, util};
 
 pub const DOWNLOAD_TTL: Duration = Duration::from_secs(24 * 3600);
 /// Total size of the selected files (before compression).

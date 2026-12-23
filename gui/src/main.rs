@@ -3,22 +3,16 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
-mod ansi;
-mod callbacks;
 #[cfg(feature = "capture")]
 mod capture;
 mod config;
-mod highlight;
-mod i18n;
 mod market;
 mod msg;
 mod pending;
-mod push;
-mod settings_ui;
 mod ssh;
 mod state;
-mod view;
-mod window;
+mod text;
+mod ui;
 mod worker;
 
 use std::{cell::RefCell, rc::Rc};
@@ -27,6 +21,7 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 use tokio::sync::mpsc;
 
 use msg::Cmd;
+use ui::{callbacks, settings_ui, window};
 
 slint::include_modules!();
 

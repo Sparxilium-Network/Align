@@ -5,8 +5,8 @@ use slint::{Color, ModelRc, SharedString, VecModel};
 
 use crate::{
     Chart, CoreJarRow, Fact, FileRow, InstRow, LogLine, PluginRow, PropRow,
-    i18n::{tr, trf},
     state::Hist,
+    text::i18n::{tr, trf},
 };
 
 pub fn status_color(status: &str) -> Color {
@@ -85,7 +85,7 @@ pub fn rows(list: &[Value], stats: &Value) -> Vec<InstRow> {
                 software: software.into(),
                 software_version: version.into(),
                 status_color: status_color(&status),
-                status: format!("{}{busy}", crate::i18n::status(&status)).into(),
+                status: format!("{}{busy}", crate::text::i18n::status(&status)).into(),
                 players: i["online_players"].as_u64().map(|p| p.to_string()).unwrap_or("-".into()).into(),
                 cpu: s.and_then(|s| s["cpu_percent"].as_f64()).map(|c| format!("{c:.0}%")).unwrap_or("-".into()).into(),
                 mem: s.and_then(|s| s["rss_mb"].as_f64()).map(fmt_mb).unwrap_or("-".into()).into(),
@@ -242,7 +242,7 @@ pub fn retranslate_props(props: &ModelRc<PropRow>) {
     use slint::Model;
     for i in 0..props.row_count() {
         if let Some(mut row) = props.row_data(i)
-            && let Some(desc) = crate::i18n::prop_desc(&row.key)
+            && let Some(desc) = crate::text::i18n::prop_desc(&row.key)
         {
             row.desc = desc.into();
             props.set_row_data(i, row);
@@ -280,7 +280,7 @@ pub fn prop_rows(v: &Value) -> Vec<PropRow> {
                 options: ModelRc::from(std::rc::Rc::new(VecModel::from(options))),
                 hint: hint.into(),
                 new_world: p["effect"] == "new_world",
-                desc: crate::i18n::prop_desc(p["key"].as_str().unwrap_or(""))
+                desc: crate::text::i18n::prop_desc(p["key"].as_str().unwrap_or(""))
                     .or(p["description"].as_str())
                     .unwrap_or("")
                     .into(),
@@ -593,7 +593,7 @@ pub fn log_lines(text: &str) -> Vec<LogLine> {
         .enumerate()
         // The header naming where the lines come from (the log file, or the console output).
         .filter(|(i, l)| !(l.starts_with("# logs/latest.log:") || (*i == 0 && l.starts_with("# "))))
-        .map(|(_, l)| (l, crate::ansi::strip(l)))
+        .map(|(_, l)| (l, crate::text::ansi::strip(l)))
         .map(|(l, p)| {
             if p.starts_with('[') {
                 level = if p.contains("ERROR]") || p.contains("FATAL]") {
@@ -692,7 +692,7 @@ pub fn log_markdown(lines: &[LogLine], dark: bool) -> String {
         .iter()
         .map(|l| {
             let level = level_color(l.level);
-            if !crate::ansi::has_codes(&l.text) {
+            if !crate::text::ansi::has_codes(&l.text) {
                 let text = escape_markdown(&l.text);
                 return match level {
                     Some(c) => format!("<font color=\"{c}\">{text}</font>"),
@@ -701,13 +701,13 @@ pub fn log_markdown(lines: &[LogLine], dark: bool) -> String {
             }
             let mut out = String::new();
             let mut leading = true;
-            for (style, part) in crate::ansi::runs(&l.text) {
+            for (style, part) in crate::text::ansi::runs(&l.text) {
                 let mut text = String::new();
                 escape_markdown_into(&part, &mut leading, &mut text);
                 if text.is_empty() {
                     continue;
                 }
-                let color = style.color.map(|c| crate::ansi::readable(c, dark));
+                let color = style.color.map(|c| crate::text::ansi::readable(c, dark));
                 let text = if style.underline { format!("<u>{text}</u>") } else { text };
                 match color.as_deref().or(level) {
                     Some(c) => out.push_str(&format!("<font color=\"{c}\">{text}</font>")),

@@ -6,7 +6,7 @@ use anyhow::{Context, Result, bail};
 use serde::Serialize;
 
 use super::{Instance, Manager, properties::MANAGED_PROPS};
-use crate::{fsguard, mask, props, util};
+use crate::{fsguard, text::{mask, props}, util};
 
 pub const CONFIG_EXTS: &[&str] = &[
     "yml", "yaml", "json", "json5", "properties", "toml", "conf", "hocon", "cfg", "ini", "txt",
@@ -253,7 +253,7 @@ impl Manager {
         &self,
         inst: &Arc<Instance>,
         lines: usize,
-        min_level: crate::logs::Level,
+        min_level: crate::text::logs::Level,
         plugin: Option<&str>,
         contains: Option<&str>,
         colors: bool,
@@ -283,14 +283,14 @@ impl Manager {
         } else {
             bail!("instance '{}' has no log yet (it has never been started)", inst.name);
         };
-        let filter = crate::logs::Filter { min_level, plugin, contains };
-        let entries = crate::logs::filter(crate::logs::entries(&text), &filter);
+        let filter = crate::text::logs::Filter { min_level, plugin, contains };
+        let entries = crate::text::logs::filter(crate::text::logs::entries(&text), &filter);
         let n = lines.clamp(1, 1000);
         let total = entries.len();
         let picked: Vec<String> = entries
             .iter()
             .skip(total.saturating_sub(n))
-            .map(|e| if colors { crate::logs::shorten_raw(e, 20) } else { crate::logs::shorten(e, 20) })
+            .map(|e| if colors { crate::text::logs::shorten_raw(e, 20) } else { crate::text::logs::shorten(e, 20) })
             .collect();
         let body = if picked.is_empty() {
             "(no matching log entries)".to_string()

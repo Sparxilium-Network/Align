@@ -27,7 +27,7 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
 use super::{Instance, Manager};
-use crate::{props, util};
+use crate::{text::props, util};
 
 /// Files a partial 26.x reset keeps inside a dimension folder.
 const KEEP_FILES: &[&str] = &["paper-world.yml", "world_gen_settings.dat", "game_rules.dat"];

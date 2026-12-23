@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-23 ｜ 基於 commit：`3c7eaa7`
+> 最後修改：2026-12-23 ｜ 基於 commit：`d672423`
 
 [English](../PROJECT-DEV.md)
 
@@ -67,35 +67,32 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 |---|---|
 | `main.rs` | `serve`、`adopt`、`fingerprint` 子指令；結束時停止所有伺服器 |
 | `config.rs` | `ALIGN_*` 設定與資料資料夾結構 |
-| `ssh.rs` | SSH 伺服器、管理員金鑰、三個 subsystem |
-| `mcp.rs` | 工具定義（`AlignRpc`）與稽核包裝 |
 | `instance/mod.rs` | 實例登記、建立、匯入、修改、刪除、開關機、主控台 |
 | `instance/process.rs` | 子行程、輸出擷取、開機完成與結束偵測 |
 | `instance/{files,properties,plugins,world,download,stats}.rs` | 檔案工具、server.properties 型別檢查、插件部署與回復、啟用與停用（`.jar.disabled`）、世界重置、下載暫存、/proc 資源用量 |
 | `instance/pending.rs` | 執行中的實例啟動後改了什麼、還在等重新啟動 |
-| `slp.rs` | Server List Ping（線上人數） |
-| `fill.rs`、`java.rs` | 從 PaperMC 下載核心；從 Adoptium 下載 Java（檢查 SHA-256 與 GPG） |
-| `store.rs`、`upload.rs` | 核心 jar 存放區、上傳與下載暫存 |
-| `audit.rs`、`redact.rs` | 稽核紀錄；輸出過濾的預留機制 |
-| `fsguard.rs` | 確保檔案路徑不超出實例資料夾 |
-| `jarinfo.rs`、`props.rs`、`logs.rs`、`util.rs` | 讀取 jar 資訊；編輯 `server.properties`；解析日誌；共用函式 |
-| `mask.rs` | 遮蔽設定檔中的機密值，沿用自 ABMPT；Align 中已停用（呼叫者都是管理員） |
+| `remote/{ssh,mcp}.rs` | SSH 伺服器、管理員金鑰、三個 subsystem；工具定義（`AlignRpc`）與稽核包裝 |
+| `remote/{upload,audit}.rs` | 上傳與下載暫存；稽核紀錄 |
+| `jars/{fill,java,store}.rs` | 從 PaperMC 下載核心；從 Adoptium 下載 Java（檢查 SHA-256 與 GPG）；核心 jar 存放區 |
+| `jars/jarinfo.rs` | 讀取插件或核心 jar 自帶的資訊 |
+| `text/{props,logs}.rs` | 編輯 `server.properties`；解析日誌 |
+| `text/{redact,mask}.rs` | 輸出過濾的預留機制；遮蔽設定檔中的機密值，沿用自 ABMPT，Align 中已停用（呼叫者都是管理員） |
+| `fsguard.rs`、`slp.rs`、`util.rs` | 確保檔案路徑不超出實例資料夾；Server List Ping（線上人數）；共用函式 |
 
 ## GUI 模組（`gui`）
 
 | 檔案 | 職責 |
 |---|---|
-| `src/main.rs`、`src/callbacks.rs` | 啟動；各分頁按鈕與欄位的動作 |
+| `src/main.rs`、`src/config.rs` | 啟動；設定檔 |
 | `src/msg.rs`、`src/state.rs` | 視窗與背景工作之間的指令與事件；背景工作的狀態，每個分頁一份 |
 | `src/worker/` | 背景工作的主迴圈與輪詢（`mod.rs`）；各分頁或對話框的指令與結果處理，一個分頁一個檔案 |
 | `src/market/` | Modrinth 與 Hangar 用戶端、含依賴的安裝計畫、下載檢查、圖片、匯出。會阻塞執行緒；移植自 Smart Plugin Assistant |
-| `src/push.rs` | 把狀態複製到視窗 |
+| `src/ui/{callbacks,push}.rs` | 各分頁按鈕與欄位的動作；把狀態複製到視窗 |
+| `src/ui/{view,settings_ui,window}.rs` | 把 agent 資料轉成畫面資料；設定頁；無邊框視窗的移動、縮放與關閉 |
+| `src/text/i18n.rs` | `locales/*.json` 的文字（兩種語言的 key 必須相同） |
+| `src/text/{highlight,ansi}.rs` | 設定檔編輯器與主控台的上色 |
 | `src/pending.rs` | 在清單、分頁與各列標示伺服器尚未套用的變更 |
 | `src/ssh.rs` | SSH 用戶端：主機金鑰釘選、金鑰、三個 subsystem |
-| `src/view.rs`、`src/settings_ui.rs` | 把 agent 資料轉成畫面資料；設定頁 |
-| `src/config.rs`、`src/i18n.rs` | 設定檔；`locales/*.json` 的文字（兩種語言的 key 必須相同） |
-| `src/window.rs` | 無邊框視窗的移動、縮放與關閉 |
-| `src/highlight.rs`、`src/ansi.rs` | 設定檔編輯器與主控台的上色 |
 | `src/capture.rs` | 擷取執行中視窗的截圖（只在 `capture` feature 編入） |
 | `ui/theme.slint` | 兩種風格的顏色、圓角與尺寸，各有深色與淺色 |
 | `ui/widgets.slint`、`ui/icons.slint` | 按鈕、輸入框、下拉選單、分頁；線條圖示 |

@@ -19,11 +19,10 @@ use tokio::sync::mpsc;
 
 use crate::{
     AppWindow, LogLine,
-    i18n::trf,
     msg::{Cmd, Event, Events},
-    push::push_ui,
     state::{Conn, State},
-    view,
+    text::i18n::trf,
+    ui::{push::push_ui, view},
 };
 
 /// Seconds between two status reads.

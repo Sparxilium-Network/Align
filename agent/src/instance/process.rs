@@ -16,7 +16,7 @@ use tokio::{
     sync::{mpsc, watch},
 };
 
-use crate::logs::{self, Level};
+use crate::text::logs::{self, Level};
 
 /// Paper/Folia: `Done (12.3s)! For help, type "help"`. Velocity: `[INFO]: Done (1.27s)!`.
 static DONE_RE: LazyLock<Regex> = LazyLock::new(|| {

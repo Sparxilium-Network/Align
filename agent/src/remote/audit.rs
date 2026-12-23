@@ -8,7 +8,7 @@ use std::{
 
 use serde_json::{Value, json};
 
-use crate::redact::Redactor;
+use crate::text::redact::Redactor;
 
 pub struct Audit {
     path: PathBuf,

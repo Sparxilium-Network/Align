@@ -1,7 +1,7 @@
 // Text editor for config files with syntax colors.
 //
 // A TextInput does the editing (cursor, selection, IME, undo) and lies over a StyledText that
-// draws the same text in colors, made in Rust from the text (see src/highlight.rs). Both use the
+// draws the same text in colors, made in Rust from the text (see src/text/highlight.rs). Both use the
 // same font, so every glyph of the colored copy sits exactly under the glyph of the input, which
 // is then drawn (almost) transparent; its cursor would be too, so one is drawn here.
 // The colors only show while `colored-source` is the text as it is now: while typing, and while

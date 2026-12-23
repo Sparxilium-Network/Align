@@ -10,7 +10,7 @@ use serde::Serialize;
 use sha2::Digest;
 
 use super::{BootReport, Instance, Manager, StopReport};
-use crate::{jarinfo, logs, store::sanitize_jar_filename, util};
+use crate::{jars::{jarinfo, store::sanitize_jar_filename}, text::logs, util};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct InstalledPlugin {

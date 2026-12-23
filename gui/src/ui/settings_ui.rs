@@ -9,10 +9,10 @@ use tokio::sync::mpsc::UnboundedSender;
 use crate::{
     AppWindow, SettingsState, T, Theme, WindowCtl,
     config::{self, Settings, Source, WindowSize},
-    i18n::{self, tr, trf},
     model,
     msg::{Cmd, ConnectReq, SourceInfo},
     ssh,
+    text::i18n::{self, tr, trf},
 };
 
 /// Index of the project combo box -> PaperMC project.
@@ -428,7 +428,7 @@ pub fn init(ctx: &Ctx, ui: &AppWindow, s: &Settings) {
     sw.set_appearance(config::index_of(&config::APPEARANCES, &s.appearance));
     sw.set_font(config::index_of(&config::FONTS, &s.font));
     sw.set_language(config::index_of(&config::LANGUAGES, &s.language));
-    sw.set_version(include_str!("../../agent/src/version.txt").trim().into());
+    sw.set_version(include_str!("../../../agent/src/version.txt").trim().into());
     sw.set_config_path(config::path().map(|p| p.display().to_string()).unwrap_or_default().into());
     sw.set_conn_text(tr("conn.not_connected").into());
     ctx.sync_sources();
@@ -541,7 +541,7 @@ pub fn init(ctx: &Ctx, ui: &AppWindow, s: &Settings) {
         let Some(path) = picked else { return };
         let mut name = name.trim().to_string();
         if name.is_empty() {
-            name = crate::view::jar_name_from_file(&path.file_name().unwrap_or_default().to_string_lossy());
+            name = crate::ui::view::jar_name_from_file(&path.file_name().unwrap_or_default().to_string_lossy());
         }
         sw.set_new_core_name(name.clone().into());
         let _ = t.send(Cmd::CoreJarUpload(path, name));
@@ -570,7 +570,7 @@ pub fn init(ctx: &Ctx, ui: &AppWindow, s: &Settings) {
             apply_language(&ui, &c.prefs.borrow().language);
             // Texts made in Rust: key facts here, the rest from the worker.
             show_key_info(&sw);
-            crate::view::retranslate_props(&ui.get_props());
+            crate::ui::view::retranslate_props(&ui.get_props());
             let _ = c.tx.send(Cmd::Repaint);
         }
         c.save();
