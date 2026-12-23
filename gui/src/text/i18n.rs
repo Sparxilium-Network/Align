@@ -151,6 +151,7 @@ mod tests {
 
     const SOURCES: &[&str] = &[
         include_str!("i18n.rs"),
+        include_str!("../config.rs"),
         include_str!("../main.rs"),
         include_str!("../ui/callbacks.rs"),
         include_str!("../pending.rs"),

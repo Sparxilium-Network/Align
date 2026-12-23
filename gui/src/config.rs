@@ -9,6 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
+use crate::text::i18n::trf;
+
 /// One Align agent the GUI connects to. Each source has its own connection.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -214,10 +216,12 @@ fn parse(text: &str) -> serde_json::Result<Settings> {
 /// kept as `<name>.json.corrupt`. The notice says so. `Err`: the file is there but could be neither
 /// read nor set aside, so nothing may be written over it.
 pub fn read_json<T: Default>(p: &Path, parse: impl FnOnce(&str) -> serde_json::Result<T>) -> Result<(T, Option<String>), String> {
+    let name = |p: &Path| p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let left = |e: String| trf("settings.unreadable", &[("file", &name(p)), ("error", &e)]);
     let bytes = match std::fs::read(p) {
         Ok(b) => b,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((T::default(), None)),
-        Err(e) => return Err(format!("{} cannot be read ({e}); changes to it are not saved.", p.display())),
+        Err(e) => return Err(left(e.to_string())),
     };
     let parsed = std::str::from_utf8(&bytes).map_err(|e| e.to_string()).and_then(|t| parse(t).map_err(|e| e.to_string()));
     match parsed {
@@ -225,8 +229,8 @@ pub fn read_json<T: Default>(p: &Path, parse: impl FnOnce(&str) -> serde_json::R
         Err(e) => {
             let bad = p.with_extension("json.corrupt");
             match std::fs::rename(p, &bad) {
-                Ok(()) => Ok((T::default(), Some(format!("{} was unreadable ({e}); kept as {}.", p.display(), bad.display())))),
-                Err(r) => Err(format!("{} is unreadable ({e}) and cannot be renamed ({r}); changes to it are not saved.", p.display())),
+                Ok(()) => Ok((T::default(), Some(trf("settings.corrupt", &[("file", &name(p)), ("kept", &name(&bad)), ("error", &e)])))),
+                Err(r) => Err(left(format!("{e}; {r}"))),
             }
         }
     }
@@ -324,7 +328,7 @@ mod tests {
             std::fs::write(&p, broken).unwrap();
             let (s, n) = read_json(&p, parse).unwrap();
             assert_eq!(s, Settings::default());
-            assert!(n.unwrap().contains("unreadable"));
+            assert!(n.unwrap().contains("config.json.corrupt"));
             assert!(std::fs::read(&kept).unwrap() == broken && !p.exists());
         }
         // Neither readable nor movable: an error, so that nobody writes over it.

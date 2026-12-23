@@ -31,6 +31,8 @@ fn main() -> anyhow::Result<()> {
         // Skia draws text more sharply than femtovg's grayscale-only antialiasing.
         .renderer_name("skia".into())
         .select()?;
+    // For what `load` has to tell; the chosen language is applied below.
+    text::i18n::apply("system");
     let (s, notice) = config::load();
     let ui = AppWindow::new()?;
     settings_ui::install_text(&ui);
