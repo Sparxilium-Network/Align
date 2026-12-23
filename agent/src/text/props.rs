@@ -52,42 +52,85 @@ impl PropsFile {
     }
 }
 
-/// Parse `key=value` pairs (comments and blank lines ignored).
-pub fn parse(text: &str) -> Vec<(String, String)> {
-    text.lines()
-        .filter_map(|l| {
-            let t = l.trim_start();
-            if t.is_empty() || t.starts_with('#') || t.starts_with('!') {
-                return None;
+/// One entry or comment of the file: its raw text (several lines when it is continued with a
+/// backslash) and, for an entry, key and value.
+struct Item<'a> {
+    raw: &'a str,
+    kv: Option<(String, String)>,
+}
+
+/// Split the text the way `java.util.Properties` reads it: a line ending in an odd number of
+/// backslashes continues on the next one, and a key ends at `=`, `:` or white space.
+fn items(text: &str) -> Vec<Item<'_>> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let mut joined = String::new();
+        let mut used = 0;
+        loop {
+            let tail = &rest[used..];
+            let end = tail.find(['\n', '\r']).unwrap_or(tail.len());
+            let line = tail[..end].trim_start_matches(BLANK);
+            let brk = if tail[end..].starts_with("\r\n") { 2 } else { usize::from(end < tail.len()) };
+            used += end + brk;
+            let comment = joined.is_empty() && line.starts_with(['#', '!']);
+            let continued = !comment && line.bytes().rev().take_while(|b| *b == b'\\').count() % 2 == 1;
+            joined.push_str(if continued { &line[..line.len() - 1] } else { line });
+            if !continued || used >= rest.len() {
+                break;
             }
-            let (k, v) = t.split_once(['=', ':']).unwrap_or((t, ""));
-            Some((k.trim().to_string(), v.trim_start().to_string()))
+        }
+        // Only the final line break: an empty line may be part of a continued entry.
+        let raw = &rest[..used];
+        let raw = raw.strip_suffix("\r\n").or_else(|| raw.strip_suffix(['\n', '\r'])).unwrap_or(raw);
+        let kv = (!joined.is_empty() && !joined.starts_with(['#', '!'])).then(|| split_entry(&joined));
+        out.push(Item { raw, kv });
+        rest = &rest[used..];
+    }
+    out
+}
+
+/// White space inside a line, as Java's properties format defines it.
+const BLANK: [char; 3] = [' ', '\t', '\x0c'];
+
+fn split_entry(line: &str) -> (String, String) {
+    let mut escaped = false;
+    let end = line
+        .find(|c: char| {
+            let stop = !escaped && (matches!(c, '=' | ':') || BLANK.contains(&c));
+            escaped = c == '\\' && !escaped;
+            stop
         })
-        .collect()
+        .unwrap_or(line.len());
+    let value = line[end..].trim_start_matches(BLANK);
+    let value = value.strip_prefix(['=', ':']).unwrap_or(value).trim_start_matches(BLANK);
+    (line[..end].to_string(), value.to_string())
 }
 
+/// Parse `key=value` pairs (comments and blank lines ignored). Values keep their escapes.
+pub fn parse(text: &str) -> Vec<(String, String)> {
+    items(text).into_iter().filter_map(|i| i.kv).collect()
+}
+
+/// The value the server uses: of a repeated key, the last one counts.
 pub fn get(text: &str, key: &str) -> Option<String> {
-    parse(text).into_iter().find(|(k, _)| k == key).map(|(_, v)| v)
+    parse(text).into_iter().rfind(|(k, _)| k == key).map(|(_, v)| v)
 }
 
-/// Set keys in place, appending missing ones. Other lines are kept untouched.
+/// Set keys in place, appending missing ones. Other lines are kept untouched. Values are
+/// written as given, so they must be escaped already.
 pub fn set_many(text: &str, kv: &[(&str, String)]) -> String {
     let mut done = vec![false; kv.len()];
     let mut out: Vec<String> = Vec::new();
-    for line in text.lines() {
-        let t = line.trim_start();
-        let key = if t.starts_with('#') || t.starts_with('!') || t.is_empty() {
-            None
-        } else {
-            Some(t.split_once(['=', ':']).map(|(k, _)| k).unwrap_or(t).trim())
-        };
+    for item in items(text) {
+        let key = item.kv.as_ref().map(|(k, _)| k.as_str());
         match key.and_then(|k| kv.iter().position(|(kk, _)| *kk == k)) {
             Some(i) if !done[i] => {
                 out.push(format!("{}={}", kv[i].0, kv[i].1));
                 done[i] = true;
             }
             Some(_) => {} // drop duplicate definitions of managed keys
-            None => out.push(line.to_string()),
+            None => out.push(item.raw.to_string()),
         }
     }
     for (i, (k, v)) in kv.iter().enumerate() {
@@ -111,6 +154,19 @@ mod tests {
         assert_eq!(out, "#Minecraft\nmotd=hi\nserver-port=65000\nlevel-seed=\nrcon.port=35000\n");
         assert_eq!(get(&out, "server-port").as_deref(), Some("65000"));
         assert_eq!(get(&out, "level-seed").as_deref(), Some(""));
+    }
+
+    #[test]
+    fn reads_like_java_properties() {
+        let src = "level-name=world\r\n a : 1\nb 2\nc=x\\\n   y\n#d=1\\\nd=2\n\nlevel-name=new world \n";
+        assert_eq!(get(src, "level-name").as_deref(), Some("new world "), "the last one counts");
+        assert_eq!(get(src, "a").as_deref(), Some("1"));
+        assert_eq!(get(src, "b").as_deref(), Some("2"));
+        assert_eq!(get(src, "c").as_deref(), Some("xy"));
+        assert_eq!(get(src, "d").as_deref(), Some("2"), "comments are not continued");
+        assert_eq!(set_many("a=x\\\n\nb=1\n", &[]), "a=x\\\n\nb=1\n", "the empty line ends the entry");
+        let out = set_many(src, &[("c", "z".into()), ("level-name", "w".into())]);
+        assert_eq!(out, "level-name=w\n a : 1\nb 2\nc=z\n#d=1\\\nd=2\n\n");
     }
 
     #[test]

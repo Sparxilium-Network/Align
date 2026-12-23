@@ -26,7 +26,7 @@ use std::{
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
-use super::{Instance, Manager};
+use super::{Instance, Manager, properties::{escape, unescape}};
 use crate::{text::props, util};
 
 /// Files a partial 26.x reset keeps inside a dimension folder.
@@ -334,7 +334,7 @@ impl Manager {
         let props_path = dir.join("server.properties");
         let props_file = props::PropsFile::read(&props_path)?;
         let level = props::get(&props_file.text, "level-name")
-            .map(|s| s.trim().to_string())
+            .map(|s| unescape(&s))
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "world".to_string());
         check_level_name(&level)?;
@@ -372,6 +372,15 @@ impl Manager {
         } else {
             None
         };
+        // Before the world is deleted too: a seed without a new world does no harm, a new world
+        // without the chosen seed cannot be undone.
+        if let Some(s) = seed {
+            let new = props::set_many(&props_file.text, &[("level-seed", escape(s))]);
+            self.backup_file(inst, "server.properties", &props_path)
+                .and_then(|_| util::write_atomic(&props_path, &props_file.encode(&new)))
+                .context("could not write the seed; nothing was deleted")?;
+            report.level_seed = Some(s.to_string());
+        }
         for folder in targets(&level, modern, &dims) {
             let p = root.join(&folder);
             // Every component must be a real folder inside the instance (no symlinks).
@@ -419,13 +428,6 @@ impl Manager {
         report.kept = rel(&kept);
         report.deleted_config = rel(&configs);
         report.freed_mb = (freed as f64 / 1024.0 / 1024.0 * 10.0).round() / 10.0;
-
-        if let Some(s) = seed {
-            let new = props::set_many(&props_file.text, &[("level-seed", s.to_string())]);
-            self.backup_file(inst, "server.properties", &props_path)?;
-            util::write_atomic(&props_path, &props_file.encode(&new))?;
-            report.level_seed = Some(s.to_string());
-        }
 
         report.note = if report.reset.is_empty() {
             "Nothing was deleted.".to_string()
@@ -606,6 +608,28 @@ mod tests {
         std::fs::write(d.join("w_the_end/level.dat"), "broken").unwrap();
         assert!(mgr.world_reset(&inst, Some(&[Dimension::Nether, Dimension::End]), None).await.is_err());
         assert!(d.join("w_nether/DIM-1/region/r.0.0.mca").exists() && d.join("w_the_end/DIM1/region/r.0.0.mca").exists());
+    }
+
+    #[tokio::test]
+    async fn resets_the_world_the_server_uses() {
+        // The server takes the last level-name.
+        let (t, mgr, inst, d) = legacy(b"level-name=world\nlevel-name=w\nmotd=x\n").await;
+        // The seed cannot be written: nothing is deleted.
+        let backups = mgr.paths.backups_dir("lobby");
+        std::fs::create_dir_all(backups.parent().unwrap()).unwrap();
+        std::fs::write(&backups, "in the way").unwrap();
+        assert!(mgr.world_reset(&inst, None, Some("1")).await.is_err());
+        assert!(d.join("w/level.dat").exists());
+        std::fs::remove_file(&backups).unwrap();
+
+        let r = mgr.world_reset(&inst, None, Some("abc\\")).await.unwrap();
+        assert_eq!((r.level_name.as_str(), r.level_seed.as_deref()), ("w", Some("abc\\")));
+        assert!(!d.join("w").exists() && d.join("world/region/other.mca").exists());
+        let now = std::fs::read_to_string(d.join("server.properties")).unwrap();
+        assert!(now.ends_with("motd=x\nlevel-seed=abc\\\\\n"), "{now}");
+        assert_eq!(mgr.properties_get(&inst, false).unwrap()["settable"].as_array().unwrap().iter()
+            .find(|s| s["key"] == "level-seed").map(|s| s["value"].clone()), Some(json!("abc\\")));
+        drop(t);
     }
 
     #[tokio::test]

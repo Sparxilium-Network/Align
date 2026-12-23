@@ -326,7 +326,7 @@ impl Manager {
             let line = mask::mask_line(&format!("{k}={}", unescape(v)));
             line[k.len() + 1..].to_string()
         };
-        let get = |k: &str| current.iter().find(|(kk, _)| kk == k).map(|(_, v)| shown(k, v));
+        let get = |k: &str| current.iter().rfind(|(kk, _)| kk == k).map(|(_, v)| shown(k, v));
 
         let settable: Vec<Value> = SPECS
             .iter()

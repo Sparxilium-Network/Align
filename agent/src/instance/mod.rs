@@ -539,7 +539,7 @@ impl Manager {
         match m.kind {
             Kind::Server => {
                 let text = props::PropsFile::read(&dir.join("server.properties")).ok().map(|f| f.text);
-                let get = |k: &str| text.as_deref().and_then(|t| props::get(t, k)).map(|v| v.trim().to_string());
+                let get = |k: &str| text.as_deref().and_then(|t| props::get(t, k)).map(|v| properties::unescape(&v).trim().to_string());
                 let port = get("server-port").and_then(|p| p.parse().ok()).unwrap_or(25565);
                 let ip = get("server-ip").filter(|i| !i.is_empty() && i != "0.0.0.0").unwrap_or_else(|| "127.0.0.1".into());
                 Some((ip, port))
