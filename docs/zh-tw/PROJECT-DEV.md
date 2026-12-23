@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-24 ｜ 基於 commit：`5fe9ffa`
+> 最後修改：2026-12-24 ｜ 基於 commit：`fd74c2c`
 
 [English](../PROJECT-DEV.md)
 
@@ -83,7 +83,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `jars/jarinfo.rs` | 讀取插件或核心 jar 自帶的資訊 |
 | `text/{props,logs}.rs` | 編輯 `server.properties`；解析日誌 |
 | `text/{redact,mask}.rs` | 輸出過濾的預留機制；遮蔽設定檔中的機密值，沿用自 ABMPT，Align 中已停用（呼叫者都是管理員） |
-| `fsguard.rs`、`slp.rs`、`util.rs` | 確保檔案路徑不超出實例資料夾；Server List Ping（線上人數）；共用函式 |
+| `fsguard.rs`、`slp.rs`、`util.rs` | 確保檔案路徑不超出實例資料夾；Server List Ping（線上人數）；共用函式，包含下載用的 HTTPS 用戶端 |
 
 ## GUI 模組（`gui`）
 
@@ -117,6 +117,12 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 ## 版本號
 
 `agent/src/version.txt` 記錄 agent 與 GUI 共用的版本號，共四個數字，例如 `0.1.0.0`。每個有更動程式碼的 commit 都要把最後一個數字加 1，只改文件的不用。`Cargo.toml` 裡的版本不作此用途，因為 Cargo 只允許三個數字。GUI 在「關於」頁顯示自己的版本，連線時顯示 agent 的版本；agent 沒有跟著重建時，兩者會不同。
+
+## 相依套件
+
+- **`russh`**：不使用預設 feature。只開啟 `preferred()` 會提供的演算法與 Align 接受的金鑰類型；agent 與 GUI 提供的演算法必須相同。
+- **agent 的 HTTPS**：一律經由 `util::http_client()`，只信任內建在程式裡的 Mozilla 根憑證，不使用容器的憑證。
+- 更新前後都要在兩個 crate 執行 `cargo audit`。`russh` 升大版本後，還要測試舊 GUI 連新 agent、新 GUI 連舊 agent。
 
 ## 建置與測試
 

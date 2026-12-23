@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-24 | Base commit: `5fe9ffa`
+> Last modified: 2026-12-24 | Base commit: `fd74c2c`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -85,7 +85,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `jars/jarinfo.rs` | What a plugin or core jar says about itself |
 | `text/{props,logs}.rs` | `server.properties` editing; log parsing |
 | `text/{redact,mask}.rs` | Output scrubbing hook; masking of secrets in config files, from ABMPT, switched off in Align (every caller is an admin) |
-| `fsguard.rs`, `slp.rs`, `util.rs` | Keeps file paths inside the instance folder; Server List Ping (player count); helpers |
+| `fsguard.rs`, `slp.rs`, `util.rs` | Keeps file paths inside the instance folder; Server List Ping (player count); helpers, among them the HTTPS client for downloads |
 
 ## GUI modules (`gui`)
 
@@ -122,6 +122,15 @@ standard widgets. Check a new screen in all four combinations.
 change documents do not. The versions in the `Cargo.toml` files are not used for this, because
 Cargo allows three numbers only. The GUI shows its own version on the About page and the
 agent's when it connects; they differ when the agent has not been rebuilt since.
+
+## Dependencies
+
+- **`russh`** is built without its default features. Turn on only what `preferred()` offers and
+  the key types Align accepts; the agent and the GUI must offer the same algorithms.
+- **HTTPS in the agent** goes through `util::http_client()`, which trusts Mozilla's root
+  certificates built into the program, not those of the container.
+- Run `cargo audit` in both crates before and after an update. After a major update of `russh`,
+  also connect an old GUI to the new agent and a new GUI to an old agent.
 
 ## Build and test
 

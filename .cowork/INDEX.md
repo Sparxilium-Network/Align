@@ -4,7 +4,7 @@
 |------|------|--------|
 | `decisions/architecture.md` | Align 架構：Docker agent 當伺服器父行程、只走 SSH、不管理埠與設定，從 ABMPT 移除的項目，以及非 UTF-8 設定檔的處理 | architecture, docker, ssh, parent-process, abmpt, encoding |
 | `decisions/agent-process-control.md` | 主控台輸出讀取、關閉 agent 時不再啟動伺服器、開機中停止與強制停止 | agent, process, console, encoding, shutdown, boot, stop, force |
-| `decisions/dependencies.md` | 套件升級時的選擇：SSH 演算法、根憑證、加密後端，以及升級後的驗證 | dependencies, cargo, audit, russh, reqwest, rustls |
+| `decisions/dependencies.md` | 套件升級時的選擇：SSH 演算法、根憑證、加密後端 | dependencies, cargo, audit, russh, reqwest, rustls |
 | `decisions/import-by-rename.md` | 匯入既有伺服器用主機端 rename，跨檔案系統預設拒絕，`--allow-copy` 才複製；複製流程與執行中偵測 | import, adopt, rename, exdev, mv, copy, running |
 | `decisions/deployment-trust.md` | 管理員金鑰唯讀掛載、主機金鑰風險、sudo 步驟由使用者執行、資料資料夾檢查、主機設定的位置 | admin_keys, uid, sudo, host-key, security, data-folder, env, settings, upgrade |
 | `decisions/gui-skins.md` | GUI 兩種風格、自製元件的理由與注意事項 | gui, skin, theme, slint, widgets |
@@ -16,6 +16,7 @@
 | `decisions/ssh-connection-limits.md` | 已登入與尚未登入的 SSH 連線分開限制、登入期限 | ssh, connection, limit, login, timeout |
 | `decisions/world-reset.md` | 部分重置只刪區塊、保留種子與玩家資料，終界龍戰鬥重設 | world, reset, seed, legacy, dragon, nbt |
 | `verification/data-loss-fixes.md` | 匯入、setup.sh、世界重置、設定檔編碼修正的驗證結果與未測項目 | import, reset, encoding, verification |
+| `verification/dependencies.md` | 2026-12-24 套件升級後的測試、新舊版本互連與未測項目 | dependencies, verification, russh, download |
 | `verification/gui-skins.md` | GUI 風格的截圖與互動測試結果、窄視窗已知問題、未測項目 | gui, skin, capture, verification |
 | `verification/pending-changes.md` | 尚未生效標示的實測結果與未測項目 | pending, restart, verification |
 | `verification/plugin-market.md` | 插件搜尋、購物車、多檔上傳、詳細資料、更新、停用、匯出的實測結果與未測項目 | plugin, cart, upload, modrinth, hangar, verification |
