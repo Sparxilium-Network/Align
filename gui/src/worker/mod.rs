@@ -116,7 +116,7 @@ fn handle_event(st: &mut State, ev: Event, tx: &Events) {
         Event::Created(src, name, r) => instances::created(st, src, name, r),
         Event::Polled(id, attempt, p) => polled(st, tx, id, attempt, p),
         Event::LogPolled(key, log, plugins) => log_polled(st, tx, key, log, plugins),
-        Event::ActionDone(msg) => instances::action_done(st, msg),
+        Event::ActionDone(key, msg) => instances::action_done(st, key, msg),
         Event::Deleted(key, r) => instances::deleted(st, key, r),
         Event::ConsoleDone(key, id, r) => console::done(st, key, id, r),
         Event::PluginsUploaded(key, r) => plugins::uploaded(st, tx, key, r),

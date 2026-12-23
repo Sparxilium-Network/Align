@@ -25,6 +25,8 @@ export component ConfirmDialog inherits Rectangle {
             Text {
                 text: root.action == "stop"
                     ? T.format("confirm.stop", ["name", root.instance])
+                    : root.action == "force-stop"
+                    ? T.format("confirm.force_stop", ["name", root.instance])
                     : root.action == "restart"
                     ? T.format("confirm.restart", ["name", root.instance])
                     : root.action == "plugin-remove"
@@ -41,6 +43,7 @@ export component ConfirmDialog inherits Rectangle {
                 Button { text: T.get("common.cancel"); clicked => { root.cancel(); } }
                 Button {
                     text: root.action == "stop" ? T.get("detail.stop")
+                        : root.action == "force-stop" ? T.get("detail.force_stop")
                         : root.action == "restart" ? T.get("detail.restart")
                         : root.action == "plugin-remove" ? T.get("confirm.remove")
                         : root.action == "plugin-rollback" ? T.get("confirm.rollback")

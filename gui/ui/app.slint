@@ -206,7 +206,7 @@ export component AppWindow inherits Window {
     }
     // The confirm dialog was accepted.
     function confirmed() {
-        if (root.confirm-action == "stop" || root.confirm-action == "restart") {
+        if (root.confirm-action == "stop" || root.confirm-action == "force-stop" || root.confirm-action == "restart") {
             root.action(root.confirm-action);
         } else if (root.confirm-action == "plugin-remove") {
             root.plugin-op("remove", root.confirm-target);

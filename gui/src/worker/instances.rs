@@ -67,22 +67,26 @@ pub fn action(st: &mut State, ev: &Events, key: String, action: String) {
     let Some((h, name)) = st.target(&key) else { return };
     let tool = match action.as_str() {
         "start" => "instance_start",
-        "stop" => "instance_stop",
+        "stop" | "force-stop" => "instance_stop",
         "restart" => "instance_restart",
         _ => return,
     };
-    st.action_running = true;
+    st.actions.push(key.clone());
     st.message = trf("action.running", &[("action", &view::action_word(&action)), ("name", &name)]);
     let ev = ev.clone();
     tokio::spawn(async move {
-        let r = h.call(tool, json!({"name": name})).await;
-        let _ = ev.send(Event::ActionDone(view::action_summary(&action, &name, r)));
+        let mut args = json!({"name": name});
+        if action == "force-stop" {
+            args["force"] = json!(true);
+        }
+        let r = h.call(tool, args).await;
+        let _ = ev.send(Event::ActionDone(key, view::action_summary(&action, &name, r)));
     });
 }
 
 pub fn world_reset(st: &mut State, ev: &Events, key: String, dims: Vec<String>, seed: Option<String>) {
     let Some((h, name)) = st.target(&key) else { return };
-    st.action_running = true;
+    st.actions.push(key.clone());
     st.message = trf("reset.running", &[("name", &name)]);
     let ev = ev.clone();
     tokio::spawn(async move {
@@ -98,18 +102,24 @@ pub fn world_reset(st: &mut State, ev: &Events, key: String, dims: Vec<String>, 
             Ok(_) => trf("reset.done_partial", &[("dimensions", &dims.join(", ")), ("name", &name)]),
             Err(e) => trf("reset.failed", &[("error", &e)]),
         };
-        let _ = ev.send(Event::ActionDone(msg));
+        let _ = ev.send(Event::ActionDone(key, msg));
     });
 }
 
-pub fn action_done(st: &mut State, msg: String) {
-    st.action_running = false;
+fn ended(st: &mut State, key: &str) {
+    if let Some(i) = st.actions.iter().position(|k| k == key) {
+        st.actions.remove(i);
+    }
+}
+
+pub fn action_done(st: &mut State, key: String, msg: String) {
+    ended(st, &key);
     st.message = msg;
 }
 
 pub fn delete(st: &mut State, ev: &Events, key: String) {
     let Some((h, name)) = st.target(&key) else { return };
-    st.action_running = true;
+    st.actions.push(key.clone());
     st.message = trf("delete.running", &[("name", &name)]);
     let ev = ev.clone();
     tokio::spawn(async move {
@@ -119,7 +129,7 @@ pub fn delete(st: &mut State, ev: &Events, key: String) {
 }
 
 pub fn deleted(st: &mut State, key: String, r: Result<String, String>) {
-    st.action_running = false;
+    ended(st, &key);
     let name = split_key(&key).1.to_string();
     match r {
         Ok(_) => {

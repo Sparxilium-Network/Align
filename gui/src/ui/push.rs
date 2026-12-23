@@ -374,7 +374,7 @@ fn log(st: &mut State) -> Part {
 
 /// The status line.
 fn status(st: &State) -> Part {
-    let (running, message) = (st.action_running, st.message.clone());
+    let (running, message) = (st.selected.as_ref().is_some_and(|k| st.actions.contains(k)), st.message.clone());
     Box::new(move |ui| {
         ui.set_action_running(running);
         ui.set_message(message.into());

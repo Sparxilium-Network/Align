@@ -242,7 +242,8 @@ pub struct State {
     pub deselect: bool,
     /// The source shown on the settings page; the core jars belong to it.
     pub admin: String,
-    pub action_running: bool,
+    /// Keys of instances an action (start, delete, ...) is running on, once per action.
+    pub actions: Vec<String>,
     /// The log of this instance is being read.
     pub log_poll: Option<String>,
     /// Read it once more after that.
@@ -305,7 +306,6 @@ impl State {
         self.deselect = true;
         self.console.logs.clear();
         self.console.serial += 1;
-        self.action_running = false;
         self.plugins.busy = false;
         self.plugins.list = Value::Null;
         self.props = PropsState { loaded: Some((String::new(), Value::Null)), ..Default::default() };

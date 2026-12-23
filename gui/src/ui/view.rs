@@ -728,6 +728,7 @@ pub fn action_word(action: &str) -> &'static str {
     match action {
         "start" => tr("action.start"),
         "stop" => tr("action.stop"),
+        "force-stop" => tr("action.force_stop"),
         "restart" => tr("action.restart"),
         _ => "?",
     }
@@ -743,8 +744,8 @@ pub fn action_summary(action: &str, name: &str, r: Result<String, String>) -> St
     let boot = if action == "restart" { &v["boot"] } else { &v };
     let secs = |x: &Value| format!("{:.1}", x["seconds"].as_f64().unwrap_or(0.0));
     match action {
-        "stop" if v["forced_kill"] == true => trf("action.stopped_forced", &[("name", &name), ("seconds", &secs(&v))]),
-        "stop" => trf("action.stopped", &[("name", &name), ("seconds", &secs(&v))]),
+        "stop" | "force-stop" if v["forced_kill"] == true => trf("action.stopped_forced", &[("name", &name), ("seconds", &secs(&v))]),
+        "stop" | "force-stop" => trf("action.stopped", &[("name", &name), ("seconds", &secs(&v))]),
         _ if boot["ok"] == true => trf(
             if action == "restart" {
                 "action.restarted"

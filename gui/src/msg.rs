@@ -119,7 +119,8 @@ pub enum Event {
     Polled(String, u64, Polled),
     /// instance, log, plugins
     LogPolled(String, Result<String, String>, Result<Value, String>),
-    ActionDone(String),
+    /// instance, what happened
+    ActionDone(String, String),
     /// Instance, command id, result.
     ConsoleDone(String, u64, Result<String, String>),
     /// instance, the uploaded jars

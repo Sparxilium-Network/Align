@@ -15,7 +15,7 @@ export component InstanceHeader inherits HorizontalLayout {
     in property <color> status-color;
     in property <bool> busy;
     callback start();
-    // ask before "restart" or "stop"
+    // ask before "restart", "stop" or "force-stop"
     callback confirm(action: string);
     callback reset-world();
     callback delete();
@@ -46,7 +46,8 @@ export component InstanceHeader inherits HorizontalLayout {
     Rectangle { horizontal-stretch: 1; }
     Button { text: T.get("detail.start"); icon: Icons.play; primary: true; enabled: !root.busy && (root.status == "stopped" || root.status == "created"); clicked => { root.start(); } }
     Button { text: T.get("detail.restart"); icon: Icons.restart; compact: true; enabled: !root.busy && root.status == "running"; clicked => { root.confirm("restart"); } }
-    Button { text: T.get("detail.stop"); icon: Icons.stop; compact: true; enabled: !root.busy && (root.status == "running" || root.status == "starting"); clicked => { root.confirm("stop"); } }
+    Button { text: T.get("detail.stop"); icon: Icons.stop; compact: true; enabled: (!root.busy && root.status == "running") || root.status == "starting"; clicked => { root.confirm("stop"); } }
+    if root.status == "starting" || root.status == "stopping": Button { text: T.get("detail.force_stop"); icon: Icons.stop; danger: true; clicked => { root.confirm("force-stop"); } }
     if root.kind == "server": Button {
         text: T.get("detail.reset_world");
         icon: Icons.globe;
