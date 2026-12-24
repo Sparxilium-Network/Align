@@ -184,7 +184,7 @@ fn market(ui: &AppWindow, tx: &Cmds) {
     send!(on_search, |ui, key, page| {
         let g = ui.global::<MarketState>();
         let site = market::sites()[(g.get_site().max(0) as usize).min(market::sites().len() - 1)].id();
-        MarketCmd::Search(key, site.into(), g.get_query().into(), page.max(0) as u32, g.get_tests())
+        MarketCmd::Search(key, site.into(), g.get_query().into(), page.max(0) as u32, g.get_tests(), g.get_any_version())
     });
     send!(on_open, |_ui, _key, row| MarketCmd::Open(row.max(0) as usize));
     send!(on_cart_add, |ui, _key, twin| {

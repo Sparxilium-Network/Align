@@ -28,8 +28,10 @@ export struct CartDep {
     letter: string,
     picture: image,
     has-picture: bool,
-    // why it cannot be chosen: installed, in the cart, only on a website ("" = can be installed)
+    // installed, in the cart, only on a website, or made for other versions ("" = nothing to say)
     state: string,
+    // the state is a warning
+    warn: bool,
     choosable: bool,
     chosen: bool,
 }
@@ -46,6 +48,8 @@ export struct CartRow {
     site: string,
     published: string,
     size: string,
+    // made for other Minecraft versions ("" = no)
+    warning: string,
     needs: [CartDep],
     optional: [CartDep],
 }
@@ -65,6 +69,8 @@ export global MarketState {
     in-out property <string> query;
     // include beta and alpha versions
     in-out property <bool> tests;
+    // include files made for other Minecraft versions
+    in-out property <bool> any-version;
     // "Paper 1.21.4"
     in property <string> target;
     in property <[MarketRow]> rows;
@@ -210,6 +216,7 @@ export component MarketDialog inherits LargeDialog {
             accepted => { MarketState.search(0); }
         }
         CheckBox { text: T.get("market.tests"); checked <=> MarketState.tests; toggled => { MarketState.search(0); } }
+        CheckBox { text: T.get("market.any_version"); checked <=> MarketState.any-version; toggled => { MarketState.search(0); } }
         Button { text: T.get("market.search"); icon: Icons.search; primary: true; clicked => { MarketState.search(0); } }
     }
     HorizontalLayout {

@@ -76,6 +76,7 @@ pub fn command(st: &mut State, ev: &Events, cmd: CartCmd) {
                     m.projects.remove(&id);
                 }
             }
+            m.fits.retain(|_, f| f.is_some());
         }
         CartCmd::Optional(i, dep, on) => {
             if let Some(c) = st.market.carts.get_mut(&key).and_then(|c| c.get_mut(i)) {
@@ -129,7 +130,7 @@ fn review(st: &mut State, ev: &Events, key: String) {
     // Picked for the core the instance had then.
     let old: Vec<&str> = picked
         .iter()
-        .filter(|c| target(st, &key, c.target.allow_prereleases).as_ref() != Ok(&c.target))
+        .filter(|c| target(st, &key, c.target.allow_prereleases).map(|t| t.with_any_version(c.target.any_version)).as_ref() != Ok(&c.target))
         .map(|c| c.title.as_str())
         .collect();
     if !old.is_empty() {

@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use crate::{
     CoreJarRow, FileRow, LogLine,
-    market::{api::{Project, Release, TargetEnvironment}, images::Pixels, links::Links, plan::{Choice, Plan}},
+    market::{Fit, api::{Project, Release, TargetEnvironment}, images::Pixels, links::Links, plan::{Choice, Plan}},
     msg::split_key,
     ssh::{Client, Handle},
     text::i18n::{tr, trf},
@@ -205,6 +205,9 @@ pub struct Market {
     pub images: HashMap<String, Pixels>,
     /// Projects of installed plugins, by site and project id; `None` = asked, no answer (yet).
     pub projects: HashMap<(String, String), Option<Project>>,
+    /// Whether what the cart's plugins depend on has something for the server: site, project,
+    /// server; `None` = asked, no answer (yet).
+    pub fits: HashMap<(String, String, TargetEnvironment), Option<Fit>>,
     /// Instance and what will be installed there, waiting for the user's yes.
     pub plan: Option<(String, Plan)>,
     /// Show the plan; pushed once.
@@ -226,6 +229,7 @@ impl Market {
             links: std::mem::take(&mut self.links),
             images: std::mem::take(&mut self.images),
             projects: std::mem::take(&mut self.projects),
+            fits: std::mem::take(&mut self.fits),
             carts: std::mem::take(&mut self.carts),
             seq: self.seq + 1,
             dirty: true,

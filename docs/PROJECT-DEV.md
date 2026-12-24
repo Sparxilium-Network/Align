@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-24 | Base commit: `e6150ae`
+> Last modified: 2026-12-24 | Base commit: `61091b7`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -56,6 +56,11 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
   for a project in the plugin's details. The choice applies to that project on every instance and
   is kept in `plugin-tests.json` next to the settings. A check names the plugins that have only
   test versions. Dependencies always take a normal release when there is one.
+- **Other Minecraft versions.** Only files made for the server's version are offered, unless the
+  user ticks *Other versions* in the search. Such a file is marked in the search, the cart and the
+  review, and needs a confirmation. An optional dependency without a fitting file can still be
+  ticked, with the same warning; a required one is never taken this way. Files for another platform
+  are never offered.
 - **The plugin cart.** Versions picked for an instance are planned and installed in one go. Each
   instance has its own cart, kept in memory until the GUI closes. The cart is a dialog of its own:
   it shows each plugin's description and page, what it needs, and its optional dependencies, which

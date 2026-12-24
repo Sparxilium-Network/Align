@@ -244,6 +244,8 @@ fn market(st: &mut State) -> Part {
         .iter()
         .map(|r| {
             let mut n = Vec::new();
+            let other = m.target.as_ref().filter(|t| !t.fits(&r.game_versions)).map(|t| view::other_version(r, t));
+            n.extend(other.as_deref());
             if r.download.is_none() {
                 n.push(tr("market.website_only"));
             }
@@ -305,7 +307,7 @@ fn plan_rows(p: &Plan) -> Vec<PlanRow> {
     p.items
         .iter()
         .map(|i| {
-            let warn = i.release.confidence != Confidence::Verified;
+            let unverified = i.release.confidence != Confidence::Verified;
             let mut note = Vec::new();
             if i.dependency {
                 note.push(tr("market.dependency"));
@@ -314,7 +316,10 @@ fn plan_rows(p: &Plan) -> Vec<PlanRow> {
             if !channel.is_empty() {
                 note.push(channel);
             }
-            if warn {
+            let other = trf("market.made_for", &[("versions", &i.release.versions())]);
+            if !i.fits {
+                note.push(&other);
+            } else if unverified {
                 note.push(tr("market.unverified"));
             }
             PlanRow {
@@ -325,7 +330,7 @@ fn plan_rows(p: &Plan) -> Vec<PlanRow> {
                 }
                 .into(),
                 note: note.join(" · ").into(),
-                warn,
+                warn: unverified || !i.fits,
             }
         })
         .collect()

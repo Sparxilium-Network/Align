@@ -51,13 +51,16 @@ fn dedup(values: impl IntoIterator<Item = String>) -> Vec<String> {
 }
 
 /// The server a plugin is meant for.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TargetEnvironment {
     pub loader: String,
     pub minecraft_version: String,
     pub extra_loaders: Vec<String>,
     pub allow_prereleases: bool,
+    /// Also offer files made for other Minecraft versions; the user is warned about each.
+    #[serde(skip)]
+    pub any_version: bool,
 }
 
 impl TargetEnvironment {
@@ -72,6 +75,7 @@ impl TargetEnvironment {
             minecraft_version: minecraft_version.trim().into(),
             extra_loaders: dedup(extra_loaders),
             allow_prereleases,
+            any_version: false,
         };
         value.validate()?;
         Ok(value)
@@ -93,14 +97,31 @@ impl TargetEnvironment {
         Self { allow_prereleases: on, ..self.clone() }
     }
 
+    /// The same server, with or without files for other Minecraft versions.
+    pub fn with_any_version(&self, on: bool) -> Self {
+        Self { any_version: on, ..self.clone() }
+    }
+
+    /// What to offer when nothing is made for exactly this server, best first: test versions,
+    /// files for other Minecraft versions, both.
+    pub fn wider(&self) -> [Self; 3] {
+        let any = self.with_any_version(true);
+        [self.with_tests(true), any.clone(), any.with_tests(true)]
+    }
+
     /// A proxy plugin does not depend on a Minecraft version.
     pub fn is_proxy(&self) -> bool {
         self.loader == "velocity"
     }
 
-    /// Whether a release made for these versions suits the server.
-    pub fn runs(&self, versions: &[String]) -> bool {
+    /// Whether a release made for these versions is made for this server.
+    pub fn fits(&self, versions: &[String]) -> bool {
         self.is_proxy() || versions.contains(&self.minecraft_version)
+    }
+
+    /// Whether a release made for these versions may be offered.
+    pub fn runs(&self, versions: &[String]) -> bool {
+        self.any_version || self.fits(versions)
     }
 
     /// Primary loader first, then the explicitly selected compatible loaders.
@@ -222,6 +243,17 @@ pub struct Release {
 }
 
 impl Release {
+    /// The Minecraft versions it is made for: "1.21.4" or "1.20 – 1.21.4".
+    pub fn versions(&self) -> String {
+        let number = |v: &String| v.split(['.', '-']).map(|n| n.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>();
+        let (low, high) = (self.game_versions.iter().min_by_key(|v| number(v)), self.game_versions.iter().max_by_key(|v| number(v)));
+        match (low, high) {
+            (Some(a), Some(b)) if a != b => format!("{a} – {b}"),
+            (Some(a), _) => a.clone(),
+            _ => "?".into(),
+        }
+    }
+
     pub fn matches(&self, target: &TargetEnvironment) -> bool {
         (target.allow_prereleases || self.channel == Channel::Release)
             && target.runs(&self.game_versions)
@@ -328,6 +360,11 @@ mod tests {
         assert!(!release(Channel::Release, &["1.21.3"], &["paper"]).matches(&target));
         assert!(!release(Channel::Release, &["1.21.4"], &["fabric"]).matches(&target));
         assert!(!release(Channel::Beta, &["1.21.4"], &["paper"]).matches(&target));
+        // Files for other versions only when asked for, and never for another platform.
+        let any = target.with_any_version(true);
+        assert!(release(Channel::Release, &["1.21.3"], &["paper"]).matches(&any) && !any.fits(&["1.21.3".into()]));
+        assert!(!release(Channel::Release, &["1.21.3"], &["fabric"]).matches(&any));
+        assert_eq!(release(Channel::Release, &["1.21.10", "1.9", "1.21.4"], &[]).versions(), "1.9 – 1.21.10");
         let pre = TargetEnvironment::new("paper", "1.21.4", vec![], true).unwrap();
         assert!(release(Channel::Beta, &["1.21.4"], &["paper"]).matches(&pre));
     }

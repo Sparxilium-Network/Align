@@ -80,6 +80,46 @@ pub fn target(instance: &Value, prereleases: bool) -> Option<TargetEnvironment> 
     TargetEnvironment::new(loader, version, extra.iter().map(|s| s.to_string()), prereleases).ok()
 }
 
+/// Whether a plugin has something for a server.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Fit {
+    Here,
+    /// Only beta or alpha versions.
+    Tests,
+    /// Only files for these other Minecraft versions.
+    Other(String),
+    /// Nothing that could load there.
+    Nothing,
+}
+
+pub fn fit(provider: &str, project: &str, target: &TargetEnvironment) -> ApiResult<Fit> {
+    let site = site(provider)?;
+    fit_of(|t| site.releases(project, t), target)
+}
+
+fn fit_of(releases: impl Fn(&TargetEnvironment) -> ApiResult<Vec<Release>>, target: &TargetEnvironment) -> ApiResult<Fit> {
+    let found = |list: Vec<Release>| {
+        list.iter().find(|r| target.fits(&r.game_versions)).map(|_| Fit::Here).or(list.first().map(|r| Fit::Other(r.versions())))
+    };
+    if let Some(f) = found(releases(target)?) {
+        return Ok(f);
+    }
+    for t in target.wider() {
+        match found(releases(&t)?) {
+            Some(Fit::Here) => return Ok(Fit::Tests),
+            Some(f) => return Ok(f),
+            None => {}
+        }
+    }
+    Ok(Fit::Nothing)
+}
+
+/// Those made for the server first; otherwise the order stays.
+pub fn fitting_first(mut list: Vec<Release>, target: &TargetEnvironment) -> Vec<Release> {
+    list.sort_by_key(|r| !target.fits(&r.game_versions));
+    list
+}
+
 /// Open an official project address; other addresses are refused.
 pub fn resolve(text: &str, target: &TargetEnvironment) -> ApiResult<(Project, Vec<Release>)> {
     let Ok(url) = Url::parse(text.trim()) else { return invalid("Invalid project address") };
@@ -87,7 +127,7 @@ pub fn resolve(text: &str, target: &TargetEnvironment) -> ApiResult<(Project, Ve
         let Some(found) = site.resolve(&url) else { continue };
         let project = site.project(&found.project_id)?;
         let releases = match found.version_id {
-            None => site.releases(&project.id, target)?,
+            None => fitting_first(site.releases(&project.id, target)?, target),
             Some(v) => vec![site.release(Some(&project.id), &v, target)?],
         };
         return Ok((project, releases));
@@ -232,6 +272,20 @@ mod tests {
         assert!(links.tests(&link("pre")) && !links.tests(&link("both")));
         links.set_tests(&link("pre"), false).unwrap();
         assert!(!links.tests(&link("pre")));
+    }
+
+    #[test]
+    fn plugins_for_other_versions() {
+        use plan::tests::{Fake, release};
+        let old = Release { game_versions: vec!["1.20.1".into()], ..release("old", "1") };
+        let mod_only = Release { loaders: vec!["fabric".into()], ..release("mod", "1") };
+        let beta = Release { channel: api::Channel::Beta, ..release("beta", "1") };
+        let site = Fake(vec![old.clone(), release("new", "1"), mod_only, beta]);
+        let target = TargetEnvironment::new("paper", "1.21.4", vec![], false).unwrap();
+        let fit = |p: &str| fit_of(|t| site.releases(p, t), &target).unwrap();
+        assert_eq!((fit("new"), fit("old"), fit("mod")), (Fit::Here, Fit::Other("1.20.1".into()), Fit::Nothing));
+        assert_eq!(fit("beta"), Fit::Tests);
+        assert_eq!(fitting_first(vec![old, release("new", "1")], &target)[0].project_id, "new");
     }
 
     #[test]

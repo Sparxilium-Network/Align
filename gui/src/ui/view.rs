@@ -5,6 +5,7 @@ use slint::{Color, ModelRc, SharedString, VecModel};
 
 use crate::{
     Chart, CoreJarRow, Fact, FileRow, InstRow, LogLine, PluginRow, PropRow, SnapPick, SnapRow,
+    market::api::{Release, TargetEnvironment},
     state::Hist,
     text::i18n::{tr, trf},
 };
@@ -257,6 +258,11 @@ fn website(text: &str) -> String {
         .filter(|u| u.host_str().is_some_and(|h| h.contains('.')))
         .map(|u| u.to_string())
         .unwrap_or_default()
+}
+
+/// Warning for a file made for other Minecraft versions than the server's.
+pub fn other_version(r: &Release, target: &TargetEnvironment) -> String {
+    trf("market.other_version", &[("versions", &r.versions()), ("server", &target.minecraft_version)])
 }
 
 /// Local date of a time in epoch milliseconds.

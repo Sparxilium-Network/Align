@@ -4,10 +4,10 @@ use std::collections::HashMap;
 
 use crate::{
     CartDep, CartRow,
-    market::{self, Installed, api::{Dependency, Project, Release}, images::Pixels, plan::Choice},
+    market::{self, Fit, Installed, api::{Dependency, Project, Release, TargetEnvironment}, images::Pixels, plan::Choice},
     model,
     state::State,
-    text::i18n::tr,
+    text::i18n::{tr, trf},
     ui::view,
     worker::market::channel,
 };
@@ -18,13 +18,14 @@ pub struct Cart {
     installed: Vec<Installed>,
     /// By site and project id.
     projects: HashMap<(String, String), (Project, Option<Pixels>)>,
+    fits: HashMap<(String, String, TargetEnvironment), Fit>,
 }
 
 impl Cart {
     pub fn of(st: &State) -> Self {
         let m = &st.market;
         let picked = st.selected.as_ref().and_then(|k| m.carts.get(k)).cloned().unwrap_or_default();
-        let ids = picked.iter().flat_map(market::plan::Choice::projects);
+        let ids = picked.iter().flat_map(Choice::projects);
         let projects = ids
             .filter_map(|id| {
                 let p = m.projects.get(&id)?.clone()?;
@@ -32,8 +33,9 @@ impl Cart {
                 Some((id, (p, picture)))
             })
             .collect();
+        let fits = picked.iter().flat_map(Choice::open_dependencies).filter_map(|id| Some((id.clone(), m.fits.get(&id)?.clone()?))).collect();
         let installed = if picked.is_empty() { Vec::new() } else { market::installed(&st.plugins.list, &m.links) };
-        Self { picked, installed, projects }
+        Self { picked, installed, projects, fits }
     }
 
     pub fn rows(&self) -> Vec<CartRow> {
@@ -60,6 +62,7 @@ impl Cart {
             site: site.into(),
             published: view::fmt_date(r.published_at).into(),
             size: if r.size == 0 { Default::default() } else { view::fmt_size(r.size).into() },
+            warning: if c.target.fits(&r.game_versions) { Default::default() } else { view::other_version(r, &c.target).into() },
             needs: model(deps(true)),
             optional: model(deps(false)),
         }
@@ -73,14 +76,33 @@ impl Cart {
         let same = |provider: &str, project: &str| provider == site && Some(project) == d.project_id.as_deref();
         let is = |r: &Release| same(&r.provider_id, &r.project_id);
         let there = |p: &Installed| p.name.eq_ignore_ascii_case(&title) || p.link.as_ref().is_some_and(|l| same(&l.provider, &l.project));
-        let state = if self.picked.iter().any(|c| is(&c.release)) {
-            tr("cart.in_cart")
+        let fit = d.project_id.as_ref().and_then(|p| self.fits.get(&(site.clone(), p.clone(), c.target.clone())));
+        let mut choosable = false;
+        let mut warn = false;
+        let state: String = if self.picked.iter().any(|c| is(&c.release)) {
+            tr("cart.in_cart").into()
         } else if self.installed.iter().any(there) {
-            tr("cart.installed")
+            tr("cart.installed").into()
         } else if d.manual() {
-            tr("cart.by_hand")
+            tr("cart.by_hand").into()
         } else {
-            ""
+            choosable = !d.required;
+            match fit {
+                None | Some(Fit::Here) => String::new(),
+                Some(Fit::Other(versions)) => {
+                    warn = true;
+                    trf("market.made_for", &[("versions", versions)])
+                }
+                Some(Fit::Tests) => {
+                    warn = true;
+                    tr("cart.only_tests").into()
+                }
+                Some(Fit::Nothing) => {
+                    choosable = false;
+                    warn = d.required;
+                    tr("cart.nothing").into()
+                }
+            }
         };
         CartDep {
             key: d.key().into(),
@@ -91,7 +113,8 @@ impl Cart {
             has_picture: picture.is_some(),
             picture: picture.map(slint::Image::from_rgba8).unwrap_or_default(),
             state: state.into(),
-            choosable: !d.required && state.is_empty(),
+            choosable,
+            warn,
             chosen: c.optional.contains(&d.key()),
         }
     }
@@ -104,7 +127,7 @@ fn letter(title: &str) -> slint::SharedString {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::market::{api::TargetEnvironment, plan::tests::{release, there}};
+    use crate::market::plan::tests::{release, there};
     use slint::Model;
 
     #[test]
@@ -116,6 +139,8 @@ mod tests {
             dep("free", false),
             dep("here", false),
             dep("b", false),
+            dep("old", false),
+            dep("mod", false),
             Dependency::named(None, None, Some("Web".into()), Some("https://w".into()), false, false).unwrap(),
             Dependency::new(Some("enemy".into()), None, false, true).unwrap(),
         ];
@@ -126,13 +151,14 @@ mod tests {
             picked: vec![pick(r, &["free"]), pick(release("b", "1"), &[])],
             installed: vec![there("Here", Some("1"))],
             projects: HashMap::from([(("test".into(), "free".into()), (project, None))]),
+            fits: [("free", Fit::Here), ("old", Fit::Other("1.20".into())), ("mod", Fit::Nothing)].into_iter().map(|(p, f)| (("test".into(), p.into(), target.clone()), f)).collect(),
         };
         let rows = cart.rows();
         assert_eq!(rows[0].needs.iter().map(|d| (d.title.to_string(), d.choosable)).collect::<Vec<_>>(), [("need".to_string(), false)]);
         let got: Vec<_> = rows[0].optional.iter().map(|d| (d.title.to_string(), d.choosable, d.chosen, d.state.is_empty())).collect();
-        let want = [("Free one", true, true, true), ("here", false, false, false), ("b", false, false, false), ("Web", false, false, false)];
+        let want = [("Free one", true, true, true), ("here", false, false, false), ("b", false, false, false), ("old", true, false, false), ("mod", false, false, false), ("Web", false, false, false)];
         assert_eq!(got, want.map(|(t, a, b, c)| (t.to_string(), a, b, c)));
-        assert_eq!(rows[0].optional.row_data(3).unwrap().page.as_str(), "https://w");
+        assert_eq!(rows[0].optional.row_data(5).unwrap().page.as_str(), "https://w");
         assert_eq!(rows[1].optional.row_count(), 0);
     }
 }

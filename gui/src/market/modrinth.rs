@@ -160,7 +160,7 @@ impl PluginProvider for ModrinthProvider {
         let loaders: Vec<String> =
             request.target.effective_loaders().iter().map(|l| format!("categories:{l}")).collect();
         let mut facets = vec![vec!["all_project_types:plugin".to_string()], loaders];
-        if !request.target.is_proxy() {
+        if !request.target.is_proxy() && !request.target.any_version {
             facets.push(vec![format!("versions:{}", request.target.minecraft_version)]);
         }
         let facets = serde_json::json!(facets);
@@ -187,7 +187,7 @@ impl PluginProvider for ModrinthProvider {
     fn releases(&self, project_id: &str, target: &TargetEnvironment) -> ApiResult<Vec<Release>> {
         let loaders = serde_json::to_string(&target.effective_loaders()).expect("strings serialize");
         let mut path = format!("project/{}/version?loaders={}", encode(project_id), encode(&loaders));
-        if !target.is_proxy() {
+        if !target.is_proxy() && !target.any_version {
             let versions = serde_json::to_string(&[&target.minecraft_version]).expect("strings serialize");
             path.push_str(&format!("&game_versions={}", encode(&versions)));
         }

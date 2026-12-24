@@ -21,8 +21,9 @@ const IMAGES_MAX: usize = 400;
 const EXPORT_CHUNK: usize = 100;
 
 pub enum MarketCmd {
-    /// instance, site, words or a project address, page, include test versions
-    Search(String, String, String, u32, bool),
+    /// instance, site, words or a project address, page, include test versions, include files for
+    /// other Minecraft versions
+    Search(String, String, String, u32, bool, bool),
     /// row of the results
     Open(usize),
     Cart(CartCmd),
@@ -56,6 +57,8 @@ pub enum MarketEvent {
     Image(String, images::Pixels),
     /// site and project id of an installed plugin
     Project((String, String), Option<Project>),
+    /// site, project id and server
+    Fit((String, String, TargetEnvironment), Option<market::Fit>),
     Updates(String, Updates),
     Identified(String, Origins),
     Progress(String),
@@ -65,7 +68,10 @@ pub enum MarketEvent {
 
 pub fn command(st: &mut State, ev: &Events, cmd: MarketCmd) {
     match cmd {
-        MarketCmd::Search(key, site, query, page, tests) => search(st, ev, key, site, query, page, tests),
+        MarketCmd::Search(key, site, query, page, tests, any) => {
+            let target = target(st, &key, tests).map(|t| t.with_any_version(any));
+            search(st, ev, key, site, query, page, target);
+        },
         MarketCmd::Open(i) => open(st, ev, i),
         MarketCmd::Cart(c) => cart::command(st, ev, c),
         MarketCmd::CheckUpdates(key) => check_updates(st, ev, key, ""),
@@ -118,8 +124,7 @@ fn failures(list: &[(String, String)]) -> String {
     list.iter().map(|(n, e)| format!("{n}: {e}")).collect::<Vec<_>>().join("; ")
 }
 
-fn search(st: &mut State, ev: &Events, key: String, site: String, query: String, page: u32, tests: bool) {
-    let target = target(st, &key, tests);
+fn search(st: &mut State, ev: &Events, key: String, site: String, query: String, page: u32, target: Result<TargetEnvironment, String>) {
     let m = &mut st.market;
     m.seq += 1;
     m.dirty = true;
@@ -180,6 +185,28 @@ pub fn load_projects(st: &mut State, ev: &Events) {
     });
 }
 
+/// Find out for the plugins in the cart whether what they depend on has something for the server.
+pub fn load_fits(st: &mut State, ev: &Events) {
+    let m = &mut st.market;
+    let mut wanted = Vec::new();
+    for id in st.selected.as_ref().and_then(|k| m.carts.get(k)).into_iter().flatten().flat_map(Choice::open_dependencies) {
+        if !m.fits.contains_key(&id) {
+            m.fits.insert(id.clone(), None);
+            wanted.push(id);
+        }
+    }
+    if wanted.is_empty() {
+        return;
+    }
+    let ev = ev.clone();
+    tokio::task::spawn_blocking(move || {
+        market::parallel(&wanted, |id| {
+            let found = market::fit(&id.0, &id.1, &id.2).ok();
+            let _ = ev.send(Event::Market(MarketEvent::Fit(id.clone(), found)));
+        });
+    });
+}
+
 fn load_images(st: &mut State, ev: &Events, urls: Vec<String>) {
     let m = &mut st.market;
     if m.images.len() > IMAGES_MAX {
@@ -210,7 +237,7 @@ fn open(st: &mut State, ev: &Events, i: usize) {
     m.twin.clear();
     (m.note, m.error) = (String::new(), false);
     let seq = m.seq;
-    spawn(ev, move || MarketEvent::Releases(seq, i, market::site(&p.provider_id).and_then(|s| s.releases(&p.id, &target))));
+    spawn(ev, move || MarketEvent::Releases(seq, i, market::site(&p.provider_id).and_then(|s| s.releases(&p.id, &target)).map(|l| market::fitting_first(l, &target))));
 }
 
 /// Remember the choice and look for updates of that plugin again.
@@ -515,6 +542,10 @@ pub fn event(st: &mut State, tx: &Events, ev: MarketEvent) {
             st.market.dirty = true;
             load_images(st, tx, icon.into_iter().collect());
         }
+        MarketEvent::Fit(id, found) => {
+            st.market.fits.insert(id, found);
+            st.market.dirty = true;
+        }
         MarketEvent::Image(url, p) => {
             st.market.images.insert(url, p);
             st.market.dirty = true;
@@ -606,7 +637,7 @@ mod tests {
     use crate::market::plan::tests::release;
 
     fn item(replaces: Option<&str>, dependency: bool) -> Item {
-        Item { release: release("a", "1"), title: "A".into(), replaces: replaces.map(|n| (n.into(), "0".into())), dependency }
+        Item { release: release("a", "1"), title: "A".into(), replaces: replaces.map(|n| (n.into(), "0".into())), dependency, fits: true }
     }
 
     #[test]

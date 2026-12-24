@@ -35,7 +35,7 @@ component DepLine inherits HorizontalLayout {
         Text { text: root.dep.title; font-weight: 700; overflow: elide; }
         if root.dep.description != "": Text { text: root.dep.description; color: Theme.muted; font-size: 11px; overflow: elide; }
     }
-    if root.dep.state != "": Text { text: root.dep.state; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+    if root.dep.state != "": Text { text: root.dep.state; color: root.dep.warn ? Theme.warn : Theme.muted; font-size: 12px; vertical-alignment: center; }
     if root.dep.page != "": VerticalLayout {
         alignment: center;
         Button { text: T.get("market.website"); icon: Icons.globe; small: true; clicked => { MarketState.open-page(root.dep.page); } }
@@ -68,6 +68,7 @@ component PluginPage inherits VerticalLayout {
         Fact { label: T.get("cart.published"); value: root.plugin.published; }
         if root.plugin.size != "": Fact { label: T.get("cart.size"); value: root.plugin.size; }
     }
+    if root.plugin.warning != "": Text { text: root.plugin.warning; color: Theme.warn; wrap: word-wrap; }
     if root.plugin.needs.length > 0: Text { text: T.get("cart.needs"); font-weight: 700; }
     if root.plugin.needs.length > 0: VerticalLayout {
         spacing: 8px;

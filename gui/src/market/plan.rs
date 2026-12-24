@@ -18,6 +18,8 @@ pub struct Item {
     /// The installed plugin it replaces: name and version.
     pub replaces: Option<(String, String)>,
     pub dependency: bool,
+    /// Made for the server's Minecraft version.
+    pub fits: bool,
 }
 
 /// A version the user picked, and how to fill in what it needs.
@@ -31,6 +33,12 @@ pub struct Choice {
 }
 
 impl Choice {
+    /// Site, project id and server of the dependencies that name no exact version.
+    pub fn open_dependencies(&self) -> Vec<(String, String, TargetEnvironment)> {
+        let deps = self.release.dependencies.iter().filter(|d| !d.incompatible && d.version_id.is_none());
+        deps.filter_map(|d| Some((self.release.provider_id.clone(), d.project_id.clone()?, self.target.clone()))).collect()
+    }
+
     /// Site and project id of the plugin and of all its site offers with it.
     pub fn projects(&self) -> Vec<(String, String)> {
         let r = &self.release;
@@ -62,7 +70,7 @@ pub struct Plan {
 impl Plan {
     /// The site does not confirm that everything fits this server.
     pub fn needs_confirmation(&self) -> bool {
-        !self.manual.is_empty() || self.items.iter().any(|i| i.release.confidence != Confidence::Verified)
+        !self.manual.is_empty() || self.items.iter().any(|i| !i.fits || i.release.confidence != Confidence::Verified)
     }
 }
 
@@ -153,7 +161,8 @@ impl<'a> Planner<'a> {
             self.depend(&release, d, by, depth)?;
         }
         let replaces = linked.or(named).map(|p| (p.name.clone(), p.version.clone()));
-        self.plan.items.push(Item { release, title, replaces, dependency });
+        let fits = by.target.fits(&release.game_versions);
+        self.plan.items.push(Item { release, title, replaces, dependency, fits });
         Ok(())
     }
 
@@ -182,13 +191,20 @@ impl<'a> Planner<'a> {
                     Some(r) => r.clone(),
                     None => {
                         let mut list = site.releases(p, &by.target).map_err(failed)?;
+                        // Ticked by the user, who is warned about it.
+                        for t in by.target.wider().iter().filter(|_| !d.required) {
+                            if list.is_empty() {
+                                list = site.releases(p, t).map_err(failed)?;
+                            }
+                        }
                         if list.is_empty() {
                             // Files for several platforms list what each of them needs, such as
                             // Fabric API for a jar that also runs on Paper: the user decides.
                             return if d.required { self.unfit(site, p) } else { invalid(tr("market.no_fit")) };
                         }
                         // Allowing test versions of a plugin is no wish for those of its dependencies.
-                        list.swap_remove(list.iter().position(|r| r.channel == Channel::Release).unwrap_or(0))
+                        let best = |r: &Release| (!by.target.fits(&r.game_versions), r.channel != Channel::Release);
+                        list.into_iter().min_by_key(best).expect("not empty")
                     }
                 }
             }
@@ -432,6 +448,22 @@ pub mod tests {
         let p = with(&["gone", "q"]);
         assert_eq!((files(&p), p.failed.len(), p.failed[0].0.as_str()), (vec!["q-1.jar", "a-1.jar"], 1, "GONE"));
         assert!(!p.needs_confirmation());
+    }
+
+    #[test]
+    fn files_for_other_versions_need_a_confirmation() {
+        let old = |p: &str, id: &str| Release { game_versions: vec!["1.20.1".into()], ..release(p, id) };
+        let site = Fake(vec![old("o", "9"), old("b", "9"), release("b", "5")]);
+        // Optional and ticked: taken with a warning. Required: the user is told, nothing is taken.
+        let p = plan(&site, needs(release("a", "1"), "o", false, false), &[], true).unwrap();
+        assert!(files(&p) == ["o-9.jar", "a-1.jar"] && !p.items[0].fits && p.items[1].fits && p.needs_confirmation());
+        let p = plan(&site, needs(release("a", "1"), "o", true, false), &[], false).unwrap();
+        assert!(files(&p) == ["a-1.jar"] && p.manual[0].unfit);
+        // Asked for in the search: one that fits still wins over a newer one that does not.
+        let mut a = pick(needs(needs(old("a", "1"), "b", true, false), "o", true, false));
+        a.target = a.target.with_any_version(true);
+        let p = several(&site, &[a], &[]);
+        assert_eq!((files(&p), p.items[2].fits), (vec!["b-5.jar", "o-9.jar", "a-1.jar"], false));
     }
 
     #[test]

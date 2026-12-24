@@ -39,7 +39,7 @@ pub fn platform(target: &TargetEnvironment) -> Option<&'static str> {
 
 /// Hangar lists Velocity versions unevenly ("3.4", "3.4.0"), so proxies are not filtered.
 fn version_filter(name: &str, target: &TargetEnvironment) -> String {
-    if target.is_proxy() { String::new() } else { format!("&{name}={}", encode(&target.minecraft_version)) }
+    if target.is_proxy() || target.any_version { String::new() } else { format!("&{name}={}", encode(&target.minecraft_version)) }
 }
 
 fn required<'a>(node: &'a Value, field: &str) -> ApiResult<&'a str> {
@@ -176,7 +176,7 @@ impl HangarProvider {
         // Velocity versions are listed as "3.4" or "3.4.0".
         let short = target.minecraft_version.split('.').take(2).collect::<Vec<_>>().join(".");
         let listed = |v: &String| *v == target.minecraft_version || *v == short;
-        if release.matches(target) && (!target.is_proxy() || release.game_versions.iter().any(listed)) {
+        if release.matches(target) && target.fits(&release.game_versions) && (!target.is_proxy() || release.game_versions.iter().any(listed)) {
             release.confidence = Confidence::Verified;
         }
         Ok(Some(release))
