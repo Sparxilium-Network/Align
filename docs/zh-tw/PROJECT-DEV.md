@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-24 ｜ 基於 commit：`2f57dac`
+> 最後修改：2026-12-24 ｜ 基於 commit：`26e5a1e`
 
 [English](../PROJECT-DEV.md)
 
@@ -12,7 +12,7 @@
 |---|---|
 | `agent/` | `align-agent`，Rust。在每台主機的 Docker 中執行，是該主機所有 Minecraft 伺服器的父行程。 |
 | `gui/` | `align-gui`，Rust + Slint 桌面程式，可同時連線多個 agent。 |
-| `deploy/` | `docker-compose.yml`、`setup.sh`、`align-import.sh`、`.env.example` |
+| `deploy/` | `docker-compose.yml`、`setup.sh`、`align-import.sh`、`folder-access.sh`（兩個腳本共用）、`.env.example` |
 | `docs/` | 公開文件（英文為主，`docs/zh-tw/` 是繁體中文版） |
 
 agent 和 GUI 是兩個獨立的 crate，沒有共用 workspace。兩者最初分別複製自 ABMPT-MCP 和 ABMPT-GUI。

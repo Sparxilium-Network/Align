@@ -18,6 +18,8 @@ SCRIPT=$(readlink -f "$0")
 cd "$(dirname "$SCRIPT")"
 [ "$(id -u)" -eq 0 ] || exec sudo -- bash "$SCRIPT" "$@"
 
+. ./folder-access.sh
+
 fail() { printf '\033[31mERROR\033[0m %s\n' "$*" >&2; exit 1; }
 info() { printf '  %s\n' "$*"; }
 
@@ -220,6 +222,12 @@ if ! docker exec align align-agent adopt "$NAME" "${ADOPT[@]}"; then
   echo "Fix the problem and run:  docker exec align align-agent adopt $NAME [--jar FILE]"
   echo "or move it back:          mv $DEST $SRC && chown -R <user>: $SRC"
   exit 1
+fi
+
+if [ -n "$(access_entries)" ]; then
+  # A moved folder does not take over the access set on instances/.
+  ensure_acl && apply_access "$DATA" "instances/$NAME" ||
+    info "the host accounts did not get access to it; run: sudo ./setup.sh access"
 fi
 
 if [ "$COPIED" = 1 ]; then

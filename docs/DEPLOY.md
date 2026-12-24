@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-24 | Base commit: `63dd389`
+> Last modified: 2026-12-24 | Base commit: `26e5a1e`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -34,9 +34,11 @@ sudo ./setup.sh
 | Minecraft EULA | no | Needed only to create new servers. Imported servers keep their own `eula.txt`. |
 | Admin keys | – | Tick keys with the arrow keys and Space. Listed: keys already allowed, and the keys in this host's `authorized_keys` files (never ticked for you). You can also paste a public key: the content of the `.pub` file next to the private key the GUI uses. Ed25519, ECDSA P-384 or P-521. |
 
-The key list is drawn by [gum](https://github.com/charmbracelet/gum), installed with apt when the
+| Folder access | nobody | Host accounts that may open the server folders without root. See [below](#opening-the-server-folders-on-the-host). |
+
+The lists are drawn by [gum](https://github.com/charmbracelet/gum), installed with apt when the
 system's repositories have it. Otherwise, or with `sudo ALIGN_SETUP_PLAIN=1 ./setup.sh`, the same
-step uses plain text prompts. To remove a key, run `sudo ./setup.sh settings` and untick it.
+steps use plain text prompts. To remove a key, run `sudo ./setup.sh settings` and untick it.
 
 It writes `/etc/align/align.env` and `/etc/align/admin_keys` (owned by root, mounted read-only into
 the container), gives the data folder to uid 10001, builds the image and starts the container. At
@@ -47,8 +49,8 @@ Options in front of a key, such as `from=` or `command=`, are not supported. set
 keys in the list, leaves the options out and warns: every admin key has full control.
 
 On a host that is already set up, `sudo ./setup.sh` first asks whether to only upgrade (keeps every
-setting, rebuilds, restarts) or to change settings. `sudo ./setup.sh upgrade` and
-`sudo ./setup.sh settings` skip the question. Run the upgrade after `git pull`.
+setting, rebuilds, restarts), to change settings, or to change the folder access.
+`sudo ./setup.sh upgrade`, `settings` and `access` skip the question. Run the upgrade after `git pull`.
 Restarting or upgrading the agent stops every server it runs. Only servers with autostart on
 start again by themselves; start the others from the GUI.
 
@@ -92,6 +94,26 @@ sudo ./align-import.sh /home/mc/lobby lobby
   not work inside the container. The script lists them and asks before it moves anything.
 - Ownership changes to uid 10001. Nothing inside the folder is edited.
 
+## Opening the server folders on the host
+
+The data folder is closed to every account but root, because config files and backups often hold
+passwords. The GUI edits files without this access. To let an account in, for example for SFTP:
+
+```sh
+sudo ./setup.sh access
+```
+
+Tick the accounts and choose for each *read only* or *read and write*. This restarts nothing. Untick
+an account to take the access back.
+
+- It covers `<data>/instances/` and `<data>/backups/`, also servers created or imported later. The
+  SSH host key, the audit log and the instance settings stay closed.
+- An account that can write can replace a jar, and so run any program as the servers' account. Its
+  changes are neither backed up nor in the audit log.
+- Files that a server writes for itself only (mode 600) stay unreadable, and files copied in with
+  `cp` may be read-only for the server. Run the command again to repair both.
+- The disk must support POSIX ACLs. ext4, XFS and btrfs do; ZFS needs `acltype=posixacl`.
+
 ## Network
 
 - The servers bind host ports directly. Your firewall rules apply as before.
@@ -133,6 +155,7 @@ On the host (`<data>` is the data folder, `/srv/align` by default):
 |---|---|
 | `/etc/align/align.env` | Settings written by setup.sh: data folder, GUI address, EULA, limits (readable by root only) |
 | `/etc/align/admin_keys` | GUI admin keys (root, read-only in the container) |
+| `/etc/align/folder_access` | Host accounts that may open the server folders (readable by root only) |
 | `<data>/instances/<name>/` | Server folders |
 | `<data>/meta/<name>.json` | Per-instance settings (jar, memory, Java, autostart) |
 | `<data>/jars/` | Core jars downloaded from PaperMC or uploaded |

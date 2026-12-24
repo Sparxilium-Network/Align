@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-24 | Base commit: `2f57dac`
+> Last modified: 2026-12-24 | Base commit: `26e5a1e`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -12,7 +12,7 @@ Entry point for developers. Deployment is in [DEPLOY.md](DEPLOY.md).
 |---|---|
 | `agent/` | `align-agent`, Rust. Runs in Docker on each host and is the parent process of every Minecraft server there. |
 | `gui/` | `align-gui`, Rust + Slint desktop app. Connects to any number of agents. |
-| `deploy/` | `docker-compose.yml`, `setup.sh`, `align-import.sh`, `.env.example` |
+| `deploy/` | `docker-compose.yml`, `setup.sh`, `align-import.sh`, `folder-access.sh` (used by both scripts), `.env.example` |
 | `docs/` | Public documentation (English; `docs/zh-tw/` has the Traditional Chinese copies) |
 
 The agent and the GUI are separate crates without a shared workspace. Both started as copies

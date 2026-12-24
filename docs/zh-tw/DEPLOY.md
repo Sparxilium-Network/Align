@@ -1,6 +1,6 @@
 # 部署 Align agent
 
-> 最後修改：2026-12-24 ｜ 基於 commit：`63dd389`
+> 最後修改：2026-12-24 ｜ 基於 commit：`26e5a1e`
 
 [English](../DEPLOY.md)
 
@@ -31,7 +31,9 @@ sudo ./setup.sh
 | Minecraft EULA | 否 | 只有新建伺服器時需要。匯入的伺服器沿用它自己的 `eula.txt`。 |
 | 管理員金鑰 | – | 用方向鍵和空白鍵勾選。清單包含已允許的金鑰，以及這台主機各帳號 `authorized_keys` 裡的金鑰（不會自動勾選）。也可以貼上公鑰，也就是 GUI 所用私鑰旁邊那個 `.pub` 檔的內容。支援 Ed25519、ECDSA P-384 或 P-521。 |
 
-金鑰清單由 [gum](https://github.com/charmbracelet/gum) 顯示，系統套件庫有的話會用 apt 自動安裝。沒有 gum，或以 `sudo ALIGN_SETUP_PLAIN=1 ./setup.sh` 執行時，同一步驟改用純文字提示。要移除金鑰，執行 `sudo ./setup.sh settings` 並取消勾選。
+| 資料夾存取權 | 沒有人 | 哪些主機帳號不用 root 就能開啟伺服器資料夾，見[下方說明](#在主機上開啟伺服器資料夾)。 |
+
+清單由 [gum](https://github.com/charmbracelet/gum) 顯示，系統套件庫有的話會用 apt 自動安裝。沒有 gum，或以 `sudo ALIGN_SETUP_PLAIN=1 ./setup.sh` 執行時，同樣的步驟改用純文字提示。要移除金鑰，執行 `sudo ./setup.sh settings` 並取消勾選。
 
 腳本完成的事：
 
@@ -44,7 +46,7 @@ sudo ./setup.sh
 
 不支援金鑰前面的選項（例如 `from=`、`command=`）。setup.sh 會在清單標示這類金鑰，寫入時去掉選項並顯示警告：每把管理員金鑰都有完整控制權。
 
-已經安裝過的主機執行 `sudo ./setup.sh` 時，會先問要「只升級」（保留所有設定，重新建置後重啟）還是「更改設定」。用 `sudo ./setup.sh upgrade` 或 `sudo ./setup.sh settings` 可以略過這個問題。`git pull` 之後選擇升級即可。
+已經安裝過的主機執行 `sudo ./setup.sh` 時，會先問要「只升級」（保留所有設定，重新建置後重啟）、「更改設定」，還是更改資料夾存取權。用 `sudo ./setup.sh upgrade`、`settings` 或 `access` 可以略過這個問題。`git pull` 之後選擇升級即可。
 
 重啟或升級 agent 時，它管理的伺服器都會停止。只有開啟自動啟動的會自己再啟動，其他的要從 GUI 手動啟動。
 
@@ -73,6 +75,21 @@ sudo ./align-import.sh /home/mc/lobby lobby
   - `--java 21` 指定 Java 版本。預設依 jar 的 Minecraft 版本自動選擇；沒有安裝的話，會從 Adoptium 下載。
 - **符號連結**：絕對路徑的連結，或指向資料夾外的連結（例如放在另一顆硬碟的世界），在容器內無法使用。腳本會先列出並詢問，確認後才搬移。
 - **擁有者**：會改成 uid 10001。資料夾內的檔案內容不會被修改。
+
+## 在主機上開啟伺服器資料夾
+
+除了 root，其他帳號都打不開資料資料夾，因為設定檔和備份常含有密碼。用 GUI 編輯檔案不需要這項權限。要讓某個帳號進去（例如使用 SFTP），執行：
+
+```sh
+sudo ./setup.sh access
+```
+
+勾選帳號，再為每個帳號選「唯讀」或「讀寫」。這個步驟不會重啟任何東西。取消勾選就會收回權限。
+
+- **範圍**：`<data>/instances/` 與 `<data>/backups/`，之後建立或匯入的伺服器也包含在內。SSH 主機金鑰、稽核紀錄與實例設定仍然不開放。
+- **讀寫的風險**：能寫入的帳號可以換掉 jar，等於能以伺服器的帳號執行任何程式。這些修改不會自動備份，也不會出現在稽核紀錄。
+- **例外的檔案**：伺服器只給自己用的檔案（權限 600）仍然讀不到；用 `cp` 放進去的檔案，伺服器可能無法修改。再執行一次上面的指令，兩者都會修好。
+- **檔案系統**：硬碟必須支援 POSIX ACL。ext4、XFS、btrfs 都支援；ZFS 要設定 `acltype=posixacl`。
 
 ## 網路
 
@@ -115,6 +132,7 @@ Align 不會替你串接代理和後端，請自己在設定檔中設定（都�
 |---|---|
 | `/etc/align/align.env` | setup.sh 寫入的設定：資料資料夾、GUI 位址、EULA、各項上限（只有 root 能讀） |
 | `/etc/align/admin_keys` | GUI 管理員金鑰（root 擁有，容器內唯讀） |
+| `/etc/align/folder_access` | 可以開啟伺服器資料夾的主機帳號（只有 root 能讀） |
 | `<data>/instances/<name>/` | 伺服器資料夾 |
 | `<data>/meta/<name>.json` | 每個實例的設定（jar、記憶體、Java、自動啟動） |
 | `<data>/jars/` | 從 PaperMC 下載或上傳的核心 jar |

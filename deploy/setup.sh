@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Align agent setup, run in this directory:
-#   sudo ./setup.sh            first install; later it asks which of these two to do:
+#   sudo ./setup.sh            first install; later it asks which of these to do:
 #   sudo ./setup.sh upgrade    after git pull: keep settings, rebuild and restart
 #   sudo ./setup.sh settings   change settings (current values are defaults), rebuild and restart
+#   sudo ./setup.sh access     choose the host accounts that may open the server folders; also
+#                              repairs the owner of files they put there. Restarts nothing.
 #
-# It asks for: the data folder, the SSH address for the GUI, the GUI admin key(s), and the
-# Minecraft EULA. Then it writes the settings, prepares the folders and starts the container.
+# It asks for: the data folder, the SSH address for the GUI, the GUI admin key(s), the
+# Minecraft EULA, and the host accounts that may open the server folders. Then it writes the settings, prepares the folders and starts the container.
 # The settings are in /etc/align, not here: this folder can be deleted and cloned again.
 set -euo pipefail
 
@@ -13,6 +15,7 @@ SERVICE_UID=10001
 SETTINGS=/etc/align/align.env
 SCRIPT=$(readlink -f "$0")
 cd "$(dirname "$SCRIPT")"
+. ./folder-access.sh
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "setup.sh needs root (folder ownership, /etc/align); re-running with sudo..."
@@ -64,7 +67,7 @@ load_settings() {
       while IFS= read -r line; do SETTINGS=$SETTINGS.new put "${line%%=*}" "${line#*=}"; done <<<"$old"
       mv -- "$SETTINGS.new" "$SETTINGS"
       ok "took the settings over from the existing container into $SETTINGS"
-    elif [ "$MODE" = upgrade ]; then
+    elif [ "$MODE" = upgrade ] || [ "$MODE" = access ]; then
       fail "no settings found in $SETTINGS; run: sudo ./setup.sh"
     else
       cp .env.example "$SETTINGS"
@@ -250,6 +253,76 @@ write_admin_keys() {
   mv "$tmp" "$CONF/admin_keys"
 }
 
+# ---- Host accounts that may open the server folders ---------------------------
+# choose_access: tick accounts and what each may do; writes ACCESS_FILE
+choose_access() {
+  local u i n line tok answer first=() sel=() names=() labels=() pre=()
+  local -A may=()
+  while read -r u _ line; do may[$u]=$line; done < <(access_entries)
+  for u in $(host_login_users); do
+    [ "$(id -u "$u")" != "$SERVICE_UID" ] || continue
+    names+=("$u"); labels+=("${#names[@]}. $u")
+    [ -z "${may[$u]:-}" ] || pre+=("${labels[-1]}")
+  done
+  if [ ${#names[@]} -eq 0 ]; then echo "  This host has no login accounts besides root."; return 0; fi
+  echo "  Nobody but root needs this: the GUI edits files too, and keeps backups."
+  echo "  Read only: worlds, plugins, logs, backups and config files, which often hold passwords."
+  echo "  Read and write: also change them. Whoever can replace a jar can run any program as the"
+  echo "  servers' account. Such changes are neither backed up nor in the audit log."
+  if [ -n "$TUI" ]; then
+    [ ${#pre[@]} -eq 0 ] || sel=(--selected "$(IFS=,; printf '%s' "${pre[*]}")")
+    answer=$(gum choose --no-limit --header "Accounts that may open the server folders (Space = tick, Enter = done)" \
+      ${sel[@]+"${sel[@]}"} "${labels[@]}") || fail "cancelled; the folder access was not changed"
+    for i in "${!names[@]}"; do
+      u=${names[$i]}
+      if ! grep -qxF -- "${labels[$i]}" <<<"$answer"; then unset "may[$u]"; continue; fi
+      if [ "${may[$u]:-r}" = rw ]; then first=(--selected "Read and write"); else first=(--selected "Read only"); fi
+      line=$(gum choose --header "$u may" "${first[@]}" "Read only" "Read and write") ||
+        fail "cancelled; the folder access was not changed"
+      if [ "$line" = "Read and write" ]; then may[$u]=rw; else may[$u]=r; fi
+    done
+  else
+    while :; do
+      for i in "${!names[@]}"; do printf '    [%-2s] %s\n' "${may[${names[$i]}]:-}" "${labels[$i]}"; done
+      read -r -p "  Numbers to change: none -> r (read) -> rw (read and write) (Enter = done): " line || line=
+      [ -n "$line" ] || break
+      for tok in ${line//[!0-9]/ }; do
+        n=$((10#$tok - 1))
+        [ "$n" -ge 0 ] && [ "$n" -lt ${#names[@]} ] || { warn "no account number $tok"; continue; }
+        u=${names[$n]}
+        case ${may[$u]:-} in '') may[$u]=r ;; r) may[$u]=rw ;; *) unset "may[$u]" ;; esac
+      done
+    done
+  fi
+  # An empty list stays as a file: apply_access then takes the access back.
+  if [ ${#may[@]} -eq 0 ] && [ ! -f "$ACCESS_FILE" ]; then echo "  Nobody but root."; return 0; fi
+  {
+    echo "# Host accounts that may open the server folders. Written by setup.sh; change them with:"
+    echo "# sudo ./setup.sh access"
+    for u in "${!may[@]}"; do printf '%s %s\n' "$u" "${may[$u]}"; done | sort
+  } >"$ACCESS_FILE.tmp"
+  chown root:root "$ACCESS_FILE.tmp"; chmod 600 "$ACCESS_FILE.tmp"
+  mv -- "$ACCESS_FILE.tmp" "$ACCESS_FILE"
+}
+
+# set_access: bring the folders in line with ACCESS_FILE
+set_access() {
+  local name uid perm n=0
+  [ -f "$ACCESS_FILE" ] || return 0
+  ensure_acl || { warn "setfacl is missing (package acl): the folder access was not changed"; return 1; }
+  echo "  setting the access to instances/ and backups/ (large worlds take a while) ..."
+  if ! apply_access "$DATA" instances backups; then
+    warn "the access could not be set completely. Does the disk support ACLs? Then run: sudo ./setup.sh access"
+    return 1
+  fi
+  while read -r name uid perm; do
+    n=$((n + 1))
+    if [ "$perm" = rw ]; then ok "$name may read and write"; else ok "$name may read"; fi
+  done < <(access_entries)
+  [ "$n" -gt 0 ] || ok "only root and the agent"
+  check_access "$DATA"
+}
+
 # check_data_folder DIR: the folder gets mode 750 and uid 10001, so only accept one that is
 # Align's already, or new, or empty. Taking over a home or system folder locks people out.
 check_data_folder() {
@@ -273,32 +346,47 @@ check_data_folder() {
 # choose_mode: ask what to do on a host that is already set up; Enter upgrades
 choose_mode() {
   local a up="Upgrade only: keep every setting" change="Change settings"
+  local access="Choose who may open the server folders"
   bold "Align is already set up on this host. What do you want to do?"
-  echo "  Both rebuild the agent. If it restarts, the servers it runs stop; only those with"
-  echo "  autostart on start again."
+  echo "  The first two rebuild the agent. If it restarts, the servers it runs stop; only those"
+  echo "  with autostart on start again. The third restarts nothing."
   if [ -z "${ALIGN_SETUP_PLAIN:-}" ] && [ -t 0 ] && [ -t 1 ] && command -v gum >/dev/null; then
-    a=$(gum choose --header "" "$up" "$change") || fail "cancelled; nothing was changed"
-    if [ "$a" = "$change" ]; then MODE=settings; else MODE=upgrade; fi
+    a=$(gum choose --header "" "$up" "$change" "$access") || fail "cancelled; nothing was changed"
+    case $a in "$change") MODE=settings ;; "$access") MODE=access ;; *) MODE=upgrade ;; esac
     return
   fi
   echo "    1) $up"
   echo "    2) $change"
+  echo "    3) $access"
   while :; do
     a=
-    read -r -p "  1 or 2, q to quit [1]: " a </dev/tty || fail "no answer; run: sudo ./setup.sh upgrade | settings"
+    read -r -p "  1, 2 or 3, q to quit [1]: " a </dev/tty || fail "no answer; run: sudo ./setup.sh upgrade | settings | access"
     case $a in
       "" | 1) MODE=upgrade; return ;;
       2) MODE=settings; return ;;
+      3) MODE=access; return ;;
       [Qq]) fail "cancelled; nothing was changed" ;;
     esac
   done
 }
 
 MODE=${1:-}
-case $MODE in "" | upgrade | settings) ;; *) echo "Usage: sudo ./setup.sh [upgrade | settings]" >&2; exit 2 ;; esac
+case $MODE in "" | upgrade | settings | access) ;; *) echo "Usage: sudo ./setup.sh [upgrade | settings | access]" >&2; exit 2 ;; esac
 # The container tells: settings alone may be left from a first install that was cancelled halfway.
 if [ -z "$MODE" ] && docker inspect align >/dev/null 2>&1; then
   choose_mode
+fi
+
+if [ "$MODE" = access ]; then
+  load_settings
+  DATA=$(get ALIGN_DATA_HOST); DATA=$(readlink -m -- "${DATA:-/srv/align}")
+  check_data_folder "$DATA"
+  [ -d "$DATA/instances" ] && [ -d "$DATA/backups" ] || fail "$DATA has no server folders yet; run: sudo ./setup.sh"
+  bold "Host accounts that may open the server folders"
+  if ensure_gum; then TUI=1; else TUI=; warn "Using plain text prompts."; fi
+  choose_access
+  set_access || exit 1
+  exit 0
 fi
 
 bold "1. Docker"
@@ -377,7 +465,12 @@ if [ "$MODE" != upgrade ]; then
   else warn "no admin key: the SSH port stays closed and the GUI cannot connect"; fi
 fi
 
-bold "7. Build and start"
+if [ "$MODE" != upgrade ]; then
+  bold "7. Host accounts that may open the server folders"
+  choose_access
+fi
+
+bold "8. Build and start"
 OLD_ID=$(docker inspect -f '{{.Id}} {{.State.Running}}' align 2>/dev/null || true)
 compose up -d --build --remove-orphans
 # An agent that started without any key keeps its SSH port closed until it is restarted.
@@ -393,4 +486,6 @@ docker image prune -f --filter label=io.align.app=align-agent >/dev/null 2>&1 ||
 docker logs --tail 5 align 2>&1 | sed 's/^/    /'
 FP=$(docker exec align align-agent fingerprint 2>/dev/null || true)
 [ -n "$FP" ] && ok "SSH host key fingerprint (compare in the GUI): $FP"
+# The agent has created the folders by now.
+if [ "$MODE" != upgrade ] && [ -d "$DATA/instances" ] && [ -d "$DATA/backups" ]; then set_access || true; fi
 ok "done. Import an existing server with: sudo ./align-import.sh <folder> <name>"

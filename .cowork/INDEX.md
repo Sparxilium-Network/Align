@@ -7,6 +7,7 @@
 | `decisions/dependencies.md` | 套件升級時的選擇：SSH 演算法、根憑證、加密後端 | dependencies, cargo, audit, russh, reqwest, rustls |
 | `decisions/import-by-rename.md` | 匯入既有伺服器用主機端 rename，跨檔案系統預設拒絕，`--allow-copy` 才複製；選擇伺服器 jar、複製流程與執行中偵測 | import, adopt, rename, exdev, mv, copy, running, jar, menu |
 | `decisions/deployment-trust.md` | 管理員金鑰唯讀掛載、主機金鑰風險、sudo 步驟由使用者執行、資料資料夾檢查、主機設定的位置 | admin_keys, uid, sudo, host-key, security, data-folder, env, settings, upgrade |
+| `decisions/folder-access.md` | 主機帳號以 ACL 存取伺服器資料夾與備份的做法與驗證 | access, acl, sftp, permission, setup |
 | `decisions/gui-skins.md` | GUI 兩種風格、自製元件的理由與注意事項 | gui, skin, theme, slint, widgets |
 | `decisions/gui-settings-files.md` | GUI 設定檔損壞或讀不到時的處理 | gui, settings, config, corrupt, encoding |
 | `decisions/gui-structure.md` | GUI 程式依職責與分頁拆檔、狀態分組、畫面更新順序與驗證結果；兩邊的模組資料夾 | gui, agent, module, folder, structure, state, worker, refactor |
