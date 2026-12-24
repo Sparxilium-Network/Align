@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-24 | Base commit: `005d760`
+> Last modified: 2026-12-24 | Base commit: `63dd389`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -82,8 +82,10 @@ sudo ./align-import.sh /home/mc/lobby lobby
   with `--allow-copy`: it shows the size and free space, asks, and copies. The original is deleted only after the copy was
   compared (names, sizes, times), written to disk and registered, and only if the original did
   not change meanwhile. If anything fails before that, the copy is removed and the original stays.
-- The server's jar is found in the folder (exactly one Paper, Folia or Velocity jar), or name it
-  with `--jar paper.jar`. `--memory 4G` sets the heap (default 2G); `--java 21` picks a Java
+- The server's jar (Paper, Folia or Velocity) is found in the folder before anything is moved. With
+  several of them a menu asks which one to use; the one named in the folder's start script comes
+  first. Cancelling leaves the folder where it is. `--jar paper.jar` names it without asking, which
+  is needed when the script does not run in a terminal. `--memory 4G` sets the heap (default 2G); `--java 21` picks a Java
   version (default: the one the jar's Minecraft version needs, downloaded from Adoptium if
   missing).
 - Symbolic links that are absolute or leave the folder (for example a world on another disk) do

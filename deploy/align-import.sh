@@ -8,6 +8,7 @@
 # is impossible; then nothing happens unless --allow-copy is given, which copies (showing the
 # size and free space first), and only removes the original after the copy was checked, written
 # to disk and registered.
+# With several server jars in the folder it asks which one to use, before anything is moved.
 # The server must be stopped. Nothing inside the folder is changed except ownership.
 set -euo pipefail
 
@@ -20,12 +21,13 @@ cd "$(dirname "$SCRIPT")"
 fail() { printf '\033[31mERROR\033[0m %s\n' "$*" >&2; exit 1; }
 info() { printf '  %s\n' "$*"; }
 
-ALLOW_COPY=0; ADOPT=()
+ALLOW_COPY=0; ADOPT=(); JAR=
 while [ $# -gt 0 ]; do
   case $1 in
     --allow-copy) ALLOW_COPY=1 ;;
-    --jar|--memory|--java) [ $# -ge 2 ] || fail "$1 needs a value"; ADOPT+=("$1" "$2"); shift ;;
-    -h|--help) sed -n '2,12p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --jar) [ -n "${2:-}" ] || fail "$1 needs a value"; JAR=$2; shift ;;
+    --memory|--java) [ $# -ge 2 ] || fail "$1 needs a value"; ADOPT+=("$1" "$2"); shift ;;
+    -h|--help) sed -n '2,13p' "$SCRIPT" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) fail "unknown option $1" ;;
     *) break ;;
   esac
@@ -94,8 +96,90 @@ fi
 
 docker inspect -f '{{.State.Running}}' align 2>/dev/null | grep -q true || fail "the align container is not running"
 
+SAME_FS=0
+[ "$(stat -c %d "$SRC")" != "$(stat -c %d "$DEST_PARENT")" ] || SAME_FS=1
+[ "$SAME_FS" = 1 ] || [ "$ALLOW_COPY" = 1 ] || fail "$SRC is on another filesystem than $DATA: it can only be copied.
+  Nothing was changed. Either move ALIGN_DATA_HOST to that disk (setup.sh), or re-run with
+  --allow-copy to copy it (the original is removed only after a complete copy)."
+
+# server_jar FILE: 0 and KIND ("velocity 4.3.1") when it is a server jar. The agent decides, by the
+# same rules as when it registers the server; it reads the jar from standard input.
+server_jar() {
+  local rc=0
+  KIND=$(docker exec -i align align-agent server-jar <"$1" 2>/dev/null) || rc=$?
+  case $rc in
+    0) return 0 ;;
+    3) return 1 ;;
+    2) fail "the running agent is older than this script. Run 'sudo ./setup.sh upgrade' first. Nothing was changed." ;;
+    *) fail "the agent could not check $1 (exit code $rc). Nothing was changed." ;;
+  esac
+}
+
+# started_by JAR: the start script in the folder that names it
+started_by() {
+  local f re
+  re=$(printf '%s' "$1" | sed 's/[][\\.*^$+?(){}|]/\\&/g')
+  for f in "$SRC"/*.sh; do
+    [ -f "$f" ] || continue
+    if grep -vE '^[[:space:]]*#' "$f" | grep -E "(^|[^[:alnum:]._-])$re([^[:alnum:]._-]|\$)" >/dev/null; then
+      basename -- "$f"
+      return
+    fi
+  done
+}
+
+# choose_jar: set JAR to one of JARS
+choose_jar() {
+  local a i
+  if ! { [ -t 0 ] && [ -t 1 ]; }; then
+    printf '    %s\n' "${LABELS[@]}" >&2
+    fail "several server jars in $SRC. Nothing was changed. Name one with --jar FILE"
+  fi
+  if command -v gum >/dev/null; then
+    a=$(gum choose --header "Which jar starts this server?" "${LABELS[@]}") || fail "cancelled; nothing was changed"
+    JAR=${JARS[${a%%)*} - 1]}
+    return
+  fi
+  echo "  Which jar starts this server?"
+  printf '    %s\n' "${LABELS[@]}"
+  while :; do
+    read -r -p "  1-${#JARS[@]}, q to quit: " a </dev/tty || a=q
+    case $a in [Qq]) fail "cancelled; nothing was changed" ;; esac
+    for i in "${!JARS[@]}"; do
+      [ "$a" != "$((i + 1))" ] || { JAR=${JARS[i]}; return; }
+    done
+  done
+}
+
+# Find the jar while the folder is still in its place.
+if [ -n "$JAR" ]; then
+  case "$(readlink -m -- "$SRC/$JAR")" in "$SRC"/*) ;; *) fail "--jar must name a file inside $SRC" ;; esac
+  [ -f "$SRC/$JAR" ] || fail "$SRC/$JAR does not exist"
+  server_jar "$SRC/$JAR" || fail "$JAR is not a Paper, Folia or Velocity jar. Nothing was changed."
+else
+  JARS=(); LABELS=(); named=(); others=()
+  while IFS= read -r -d '' f; do
+    server_jar "$f" || continue
+    j=${f##*/}; by=$(started_by "$j")
+    # one line each: file, tab, what the menu says about it
+    if [ -n "$by" ]; then named+=("$j"$'\t'"$KIND, used by $by"); else others+=("$j"$'\t'"$KIND"); fi
+  done < <(find "$SRC" -maxdepth 1 -xtype f -name '*.jar' -print0 | sort -z)
+  # The one the start script uses comes first, so Enter takes it.
+  for l in ${named[@]+"${named[@]}"} ${others[@]+"${others[@]}"}; do
+    JARS+=("${l%$'\t'*}")
+    LABELS+=("${#JARS[@]}) $(printf '%s   (%s)' "${l%$'\t'*}" "${l##*$'\t'}" | tr -d '[:cntrl:]')")
+  done
+  case ${#JARS[@]} in
+    0) fail "no Paper, Folia or Velocity jar in $SRC. Nothing was changed. Name it with --jar FILE" ;;
+    1) JAR=${JARS[0]} ;;
+    *) choose_jar ;;
+  esac
+fi
+info "server jar: $JAR"
+ADOPT+=("--jar=$JAR")
+
 COPIED=0
-if [ "$(stat -c %d "$SRC")" = "$(stat -c %d "$DEST_PARENT")" ]; then
+if [ "$SAME_FS" = 1 ]; then
   info "same filesystem: moving $SRC -> $DEST (rename, no copy)"
   # rename(2) directly: fails with EXDEV instead of silently copying (bind mounts, subvolumes).
   if ! perl -e 'rename($ARGV[0], $ARGV[1]) or die "$!\n"' "$SRC" "$DEST"; then
@@ -105,9 +189,6 @@ if [ "$(stat -c %d "$SRC")" = "$(stat -c %d "$DEST_PARENT")" ]; then
   chown -hR "$SERVICE_UID:$SERVICE_UID" "$DEST" || fail "chown failed. The folder is now at $DEST and not registered.
   Move it back with:  mv $DEST $SRC   (then check its owner)"
 else
-  [ "$ALLOW_COPY" = 1 ] || fail "$SRC is on another filesystem than $DATA: it can only be copied.
-  Nothing was changed. Either move ALIGN_DATA_HOST to that disk (setup.sh), or re-run with
-  --allow-copy to copy it (the original is removed only after a complete copy)."
   # Small files take whole blocks, sparse files fewer: count both ways, plus 5 %.
   need=$( { du -sb "$SRC"; du -s -B1 "$SRC"; } | awk '$1 > m {m = $1} END {printf "%.0f", m * 1.05}')
   free=$(df -B1 --output=avail "$DEST_PARENT" | tail -n1 | tr -d ' ')

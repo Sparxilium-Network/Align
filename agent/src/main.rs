@@ -39,6 +39,9 @@ enum Cmd {
         #[arg(long)]
         java: Option<String>,
     },
+    /// Read a jar from standard input and print which server it is; exit code 3 when it is none.
+    /// `align-import` asks this before it moves a folder the container cannot see.
+    ServerJar,
     /// Print the SSH host key fingerprint the GUI should see.
     Fingerprint,
 }
@@ -55,6 +58,9 @@ async fn main() -> Result<()> {
         .init();
     // reqwest (PaperMC, Adoptium) needs a process-wide rustls provider.
     let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    if let Cmd::ServerJar = cli.cmd {
+        return server_jar();
+    }
     let cfg = config::Config::from_env()?;
     let paths = cfg.paths();
     match cli.cmd {
@@ -72,6 +78,7 @@ async fn main() -> Result<()> {
             );
             Ok(())
         }
+        Cmd::ServerJar => server_jar(),
         Cmd::Fingerprint => {
             paths.ensure()?;
             let key = ssh::load_or_create_host_key(&paths.ssh_dir().join("host_ed25519"))?;
@@ -79,6 +86,20 @@ async fn main() -> Result<()> {
             Ok(())
         }
     }
+}
+
+/// Larger files are no server jar.
+const SERVER_JAR_MAX: u64 = 256 * 1024 * 1024;
+
+fn server_jar() -> Result<()> {
+    use std::io::Read;
+    let mut jar = Vec::new();
+    std::io::stdin().take(SERVER_JAR_MAX).read_to_end(&mut jar)?;
+    match jars::jarinfo::read_server_jar(std::io::Cursor::new(jar)) {
+        Some(j) => println!("{} {}", j.loader, j.game_version),
+        None => std::process::exit(3),
+    }
+    Ok(())
 }
 
 async fn serve(cfg: config::Config) -> Result<()> {

@@ -245,8 +245,12 @@ fn parse_velocity_manifest(s: &str) -> Option<ServerJar> {
 
 /// Detect the platform and version of a Paper/Folia (Paperclip) or Velocity jar.
 pub fn server_jar_info(path: &Path) -> Option<ServerJar> {
-    let f = std::fs::File::open(path).ok()?;
-    let mut zip = zip::ZipArchive::new(f).ok()?;
+    read_server_jar(std::fs::File::open(path).ok()?)
+}
+
+/// The same for a jar that is not a file here, such as one sent by `align-import.sh`.
+pub fn read_server_jar(jar: impl Read + std::io::Seek) -> Option<ServerJar> {
+    let mut zip = zip::ZipArchive::new(jar).ok()?;
     let mut s = String::new();
     if let Ok(e) = zip.by_name("META-INF/versions.list") {
         e.take(64 * 1024).read_to_string(&mut s).ok()?;
