@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-24 | Base commit: `c5a3dbc`
+> Last modified: 2026-12-24 | Base commit: `ad23b5c`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -59,7 +59,8 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 - **The plugin cart.** Versions picked for an instance are planned and installed in one go. Each
   instance has its own cart, kept in memory until the GUI closes. Picked plugins share
   dependencies, and a picked version wins over the newest one. A plugin that cannot be planned is
-  left out and named in the review; what was installed leaves the cart, the rest stays. Adding a
+  left out and named in the review; a required dependency without a version for this server is
+  listed there and needs a confirmation; what was installed leaves the cart, the rest stays. Adding a
   plugin whose name is already there from the other site asks first: replace it, or add both
   anyway. If two jars then turn out to hold the same plugin, the install stops before any change.
 - **Uploading jars by hand.** Several jars can be picked at once. All are uploaded and compared

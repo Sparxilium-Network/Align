@@ -29,12 +29,14 @@ pub struct Choice {
     pub target: TargetEnvironment,
 }
 
-/// A dependency that only a website offers.
+/// A dependency the user has to see to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manual {
     pub name: String,
     pub url: String,
     pub required: bool,
+    /// Its site has no version for this server; it may be meant for another platform.
+    pub unfit: bool,
 }
 
 /// Dependencies come before the plugins that need them.
@@ -118,7 +120,7 @@ impl<'a> Planner<'a> {
         if release.download.is_none() {
             if dependency {
                 let url = (self.sites)(&key.0)?.project(&key.1)?.page;
-                self.manual(Manual { name: title, url, required: true });
+                self.manual(Manual { name: title, url, required: true, unfit: false });
                 return Ok(());
             }
             return invalid("This version can only be downloaded from its website");
@@ -131,7 +133,7 @@ impl<'a> Planner<'a> {
             if d.manual() {
                 let name = d.label();
                 if !self.installed.iter().any(|p| p.name.eq_ignore_ascii_case(&name)) {
-                    self.manual(Manual { name, url: d.external_url.clone().unwrap_or_default(), required: d.required });
+                    self.manual(Manual { name, url: d.external_url.clone().unwrap_or_default(), required: d.required, unfit: false });
                 }
                 continue;
             }
@@ -142,11 +144,22 @@ impl<'a> Planner<'a> {
                     let known = self.chosen.get(&(release.provider_id.clone(), p.clone()));
                     match known.or(self.picked(&release.provider_id, p).map(|c| &c.release)) {
                         Some(r) => Ok(r.clone()),
-                        // Allowing test versions of a plugin is no wish for those of its dependencies.
-                        None => site.releases(p, &by.target).and_then(|mut l| {
-                            let i = l.iter().position(|r| r.channel == Channel::Release).unwrap_or(0);
-                            (i < l.len()).then(|| l.swap_remove(i)).ok_or_else(|| ApiError::Invalid("no version for this server".into()))
-                        }),
+                        None => match site.releases(p, &by.target) {
+                            // Files for several platforms list what each of them needs, such as
+                            // Fabric API for a jar that also runs on Paper: the user decides.
+                            Ok(l) if l.is_empty() => {
+                                if d.required {
+                                    self.unfit(site, p)?;
+                                }
+                                continue;
+                            }
+                            // Allowing test versions of a plugin is no wish for those of its dependencies.
+                            Ok(mut l) => {
+                                let i = l.iter().position(|r| r.channel == Channel::Release).unwrap_or(0);
+                                Ok(l.swap_remove(i))
+                            }
+                            Err(e) => Err(e),
+                        },
                     }
                 }
                 (None, None) => continue,
@@ -161,6 +174,18 @@ impl<'a> Planner<'a> {
         }
         let replaces = linked.or(named).map(|p| (p.name.clone(), p.version.clone()));
         self.plan.items.push(Item { release, title, replaces, dependency });
+        Ok(())
+    }
+
+    /// A required dependency without a version for this server, unless it is there already.
+    fn unfit(&mut self, site: &dyn PluginProvider, project: &str) -> ApiResult<()> {
+        let p = site.project(project)?;
+        let there = |i: &Installed| {
+            i.name.eq_ignore_ascii_case(&p.title) || i.link.as_ref().is_some_and(|l| l.provider == p.provider_id && l.project == p.id)
+        };
+        if !self.installed.iter().any(there) {
+            self.manual(Manual { name: p.title, url: p.page, required: true, unfit: true });
+        }
         Ok(())
     }
 
@@ -325,7 +350,10 @@ pub mod tests {
         assert_eq!((files(&kept), kept.kept.clone()), (vec!["a-1.jar"], vec!["B".to_string()]));
         let off = Installed { disabled: true, ..there("B", None) };
         assert!(plan(&site, a.clone(), &[off], false).is_err());
-        assert!(plan(&Fake(vec![]), a, &[], false).unwrap_err().to_string().contains("Dependency b"));
+        // None for this server: the user is asked, unless it is there already.
+        let p = plan(&Fake(vec![]), a.clone(), &[], false).unwrap();
+        assert!(p.needs_confirmation() && p.manual[0].unfit && p.manual[0].name == "B" && files(&p) == ["a-1.jar"]);
+        assert!(plan(&Fake(vec![]), a, &[there("B", None)], false).unwrap().manual.is_empty());
     }
 
     #[test]
@@ -346,7 +374,7 @@ pub mod tests {
 
     #[test]
     fn a_failing_update_does_not_stop_the_others() {
-        let bad = needs(release("a", "2"), "missing", true, false);
+        let bad = Release { download: None, ..release("a", "2") };
         let installed = [there("A", Some("1")), there("B", Some("1"))];
         let p = several(&Fake(vec![]), &[pick(bad), pick(release("b", "2"))], &installed);
         assert_eq!((files(&p), p.failed.len()), (vec!["b-2.jar"], 1));

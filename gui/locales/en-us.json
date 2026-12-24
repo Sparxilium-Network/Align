@@ -240,6 +240,7 @@
   "market.dependency": "Dependency",
   "market.new": "new · {version}",
   "market.manual_required": "Needs {plugin}, which you have to install yourself: {url}",
+  "market.manual_unfit": "Listed as needing {plugin}, which has no version for this server. Ignore this if it is meant for another platform, such as Fabric: {url}",
   "market.manual_optional": "Works with {plugin}: {url}",
   "market.left_out": "Left out {file}: {error}",
   "pending.count": "{count} not in effect",

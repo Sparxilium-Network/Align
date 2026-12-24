@@ -240,6 +240,7 @@
   "market.dependency": "依賴",
   "market.new": "新安裝 · {version}",
   "market.manual_required": "需要 {plugin}，要自己安裝：{url}",
+  "market.manual_unfit": "網站標示需要 {plugin}，但沒有適合這台伺服器的版本。如果它是給其他平台（例如 Fabric）用的，可以忽略：{url}",
   "market.manual_optional": "可搭配 {plugin}：{url}",
   "market.left_out": "略過 {file}：{error}",
   "pending.count": "{count} 項未生效",

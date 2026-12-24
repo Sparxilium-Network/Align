@@ -343,7 +343,7 @@ fn plan_rows(p: &Plan) -> Vec<PlanRow> {
 
 fn plan_notes(p: &Plan) -> Vec<String> {
     let manual = p.manual.iter().map(|m| {
-        let key = if m.required { "market.manual_required" } else { "market.manual_optional" };
+        let key = if m.unfit { "market.manual_unfit" } else if m.required { "market.manual_required" } else { "market.manual_optional" };
         trf(key, &[("plugin", &m.name), ("url", &m.url)])
     });
     let kept = (!p.kept.is_empty()).then(|| trf("market.kept", &[("plugins", &p.kept.join(", "))]));
