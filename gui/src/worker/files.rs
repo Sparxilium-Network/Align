@@ -16,7 +16,7 @@ pub fn load(st: &mut State, ev: &Events, key: String, dir: String) {
     st.files.busy = true;
     let ev = ev.clone();
     tokio::spawn(async move {
-        let r = h.call_json("file_list", json!({"name": name, "path": dir, "depth": 5})).await;
+        let r = h.call_json("file_list", json!({"name": name, "path": dir, "depth": 5, "editable": true})).await;
         let _ = ev.send(Event::Files(key, dir, r));
     });
 }
@@ -29,8 +29,15 @@ pub fn loaded(st: &mut State, name: String, dir: String, r: Result<Value, String
     match r {
         Ok(v) => {
             let (rows, cut) = view::file_rows(&v);
-            let note = if cut {
-                tr("files.too_many").to_string()
+            let note = if let Some(folders) = cut {
+                match folders.len() {
+                    0 => tr("files.too_many").to_string(),
+                    n => {
+                        let more = if n > 3 { ", …" } else { "" };
+                        let names = folders[..n.min(3)].join(", ") + more;
+                        trf("files.cut", &[("folders", &names)])
+                    }
+                }
             } else if rows.is_empty() {
                 tr("files.none").to_string()
             } else {

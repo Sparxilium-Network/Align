@@ -1,6 +1,6 @@
 //! Listing, reading and writing files inside an instance folder.
 
-use std::{path::Path, sync::Arc};
+use std::{collections::VecDeque, path::Path, sync::Arc};
 
 use anyhow::{Context, Result, bail};
 use serde::Serialize;
@@ -14,7 +14,9 @@ pub const CONFIG_EXTS: &[&str] = &[
 ];
 const MAX_READ: u64 = 512 * 1024;
 const MAX_WRITE: usize = 1024 * 1024;
-const MAX_LIST: usize = 500;
+/// Entries in one listing, and from one folder below the listed one.
+const MAX_LIST: usize = 5000;
+const MAX_LIST_FOLDER: usize = 300;
 /// Start of the note `file_read` puts above a file with masked values.
 const READ_NOTE: &str = "# [align] ";
 
@@ -45,10 +47,14 @@ pub struct FileListing {
     pub path: String,
     pub entries: Vec<String>,
     pub truncated: bool,
+    /// Folders of which not everything is listed ("" = the instance folder).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub truncated_in: Vec<String>,
 }
 
 impl Manager {
-    pub fn files_list(&self, inst: &Arc<Instance>, rel: &str, depth: usize) -> Result<FileListing> {
+    /// `editable`: leave out files that cannot be edited as text.
+    pub fn files_list(&self, inst: &Arc<Instance>, rel: &str, depth: usize, editable: bool) -> Result<FileListing> {
         let root = self.dir(&inst.name);
         let hidden = self.hidden_dir(inst);
         let start = fsguard::resolve(&root, rel)?;
@@ -57,49 +63,46 @@ impl Manager {
             bail!("'{rel}' is not a folder");
         }
         let root_c = root.canonicalize()?;
-        let mut entries = Vec::new();
-        let mut truncated = false;
-        fn walk(
-            root: &Path,
-            dir: &Path,
-            depth: usize,
-            max_depth: usize,
-            out: &mut Vec<String>,
-            truncated: &mut bool,
-            hidden: Option<&Path>,
-        ) {
-            let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let mut out = FileListing {
+            path: fsguard::rel_display(&root_c, &start),
+            entries: Vec::new(),
+            truncated: false,
+            truncated_in: Vec::new(),
+        };
+        // Level by level, so that a folder full of files cannot push out what lies beside it.
+        let mut queue = VecDeque::from([(start, 0)]);
+        while let Some((dir, level)) = queue.pop_front() {
+            let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+            let limit = if level == 0 { MAX_LIST } else { MAX_LIST_FOLDER };
             let mut items: Vec<_> = rd.flatten().collect();
             items.sort_by_key(|e| e.file_name());
+            let mut listed = 0;
             for e in items {
-                if out.len() >= MAX_LIST {
-                    *truncated = true;
-                    return;
-                }
                 let p = e.path();
                 let Ok(ft) = e.file_type() else { continue };
-                if fsguard::is_hidden(&p, hidden) {
+                if !(ft.is_dir() || ft.is_file() && (!editable || is_config_file(&p))) || fsguard::is_hidden(&p, hidden.as_deref()) {
                     continue;
                 }
-                let rel = fsguard::rel_display(root, &p);
+                if listed >= limit || out.entries.len() >= MAX_LIST {
+                    out.truncated = true;
+                    out.truncated_in.push(fsguard::rel_display(&root_c, &dir));
+                    break;
+                }
+                listed += 1;
+                let rel = fsguard::rel_display(&root_c, &p);
                 if ft.is_dir() {
                     let heavy = is_heavy_dir(&p);
-                    out.push(format!("{rel}/{}", if heavy { "  (not expanded)" } else { "" }));
-                    if depth + 1 < max_depth && !heavy {
-                        walk(root, &p, depth + 1, max_depth, out, truncated, hidden);
+                    out.entries.push(format!("{rel}/{}", if heavy { "  (not expanded)" } else { "" }));
+                    if level + 1 < depth.clamp(1, 5) && !heavy {
+                        queue.push_back((p, level + 1));
                     }
-                } else if ft.is_file() {
+                } else {
                     let size = e.metadata().map(|m| m.len()).unwrap_or(0);
-                    out.push(format!("{rel}  ({size} bytes)"));
+                    out.entries.push(format!("{rel}  ({size} bytes)"));
                 }
             }
         }
-        walk(&root_c, &start, 0, depth.clamp(1, 5), &mut entries, &mut truncated, hidden.as_deref());
-        Ok(FileListing {
-            path: fsguard::rel_display(&root_c, &start),
-            entries,
-            truncated,
-        })
+        Ok(out)
     }
 
     fn read_text(path: &Path, rel: &str) -> Result<String> {
@@ -416,6 +419,37 @@ mod tests {
         std::os::unix::fs::symlink(root.join("world"), root.join("plugins/p/w")).unwrap();
         let p = fsguard::resolve(root, "plugins/p/w").unwrap();
         assert!(check_deletable(root, "plugins/p/w", &fsguard::rel_display(root, &p), &p).is_err());
+    }
+
+    #[tokio::test]
+    async fn a_full_folder_does_not_hide_the_others() {
+        use crate::instance::tests::{fake_paper, test_mgr};
+        let d = tempfile::tempdir().unwrap();
+        let mgr = test_mgr(d.path());
+        let root = mgr.dir("s");
+        std::fs::create_dir_all(root.join("bluemap/web")).unwrap();
+        std::fs::create_dir_all(root.join("plugins/x")).unwrap();
+        fake_paper(&root.join("server.jar"), "1.21.4");
+        for i in 0..MAX_LIST_FOLDER + 1 {
+            std::fs::write(root.join(format!("bluemap/web/{i}.json")), "").unwrap();
+            std::fs::write(root.join(format!("bluemap/web/{i}.png")), "").unwrap();
+        }
+        std::fs::write(root.join("plugins/x/config.yml"), "a: 1").unwrap();
+        std::fs::write(root.join("server.properties"), "a=b").unwrap();
+        mgr.adopt("s", None, "2G", Some("25")).await.unwrap();
+        mgr.rescan();
+        let inst = mgr.get("s").unwrap();
+        let l = mgr.files_list(&inst, "", 5, true).unwrap();
+        for want in ["server.properties  (3 bytes)", "plugins/x/config.yml  (4 bytes)", "bluemap/web/0.json  (0 bytes)"] {
+            assert!(l.entries.iter().any(|e| e == want), "{want}");
+        }
+        assert!(!l.entries.iter().any(|e| e.contains(".png") || e.contains(".jar")));
+        assert!(l.truncated);
+        assert_eq!(l.truncated_in, ["bluemap/web"]);
+        // Listed itself, the folder shows everything.
+        let l = mgr.files_list(&inst, "bluemap/web", 5, true).unwrap();
+        assert_eq!((l.entries.len(), l.truncated), (MAX_LIST_FOLDER + 1, false));
+        assert!(mgr.files_list(&inst, "", 1, false).unwrap().entries.iter().any(|e| e.starts_with("server.jar")));
     }
 
     #[test]

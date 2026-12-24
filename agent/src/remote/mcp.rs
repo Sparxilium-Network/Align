@@ -283,6 +283,8 @@ pub struct FileListArg {
     pub path: Option<String>,
     /// How many folder levels to expand (1-5, default 2).
     pub depth: Option<usize>,
+    /// List only config and text files that file_read can open (default false).
+    pub editable: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -854,7 +856,7 @@ impl AlignRpc {
         .await
     }
 
-    #[tool(description = "List files and folders inside an instance folder. World, log and cache folders are not expanded. A proxy servers/ folder (its backends) is not shown: use each backend own instance name.")]
+    #[tool(description = "List files and folders inside an instance folder. World, log and cache folders are not expanded; truncated_in names folders with too many entries to list. A proxy servers/ folder (its backends) is not shown: use each backend own instance name.")]
     async fn file_list(
         &self,
         Extension(parts): Extension<Parts>,
@@ -864,7 +866,7 @@ impl AlignRpc {
             let inst = self.mgr.get(&a.name)?;
             js(&self
                 .mgr
-                .files_list(&inst, a.path.as_deref().unwrap_or(""), a.depth.unwrap_or(2))?)
+                .files_list(&inst, a.path.as_deref().unwrap_or(""), a.depth.unwrap_or(2), a.editable.unwrap_or(false))?)
         })
         .await
     }

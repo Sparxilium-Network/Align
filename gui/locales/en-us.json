@@ -168,6 +168,7 @@
   "fact.threads": "Threads",
   "fact.uptime": "Uptime",
   "files.choose": "Choose a file on the left.",
+  "files.cut": "Too many files; not everything is listed in: {folders}. To see the rest, enter that folder above.",
   "files.download_file": "Download file",
   "files.download_folder": "Download folder",
   "files.folder_count": "{count} files",

@@ -9,6 +9,7 @@
 | `decisions/deployment-trust.md` | 管理員金鑰唯讀掛載、主機金鑰風險、sudo 步驟由使用者執行、資料資料夾檢查、主機設定的位置 | admin_keys, uid, sudo, host-key, security, data-folder, env, settings, upgrade |
 | `decisions/folder-access.md` | 主機帳號以 ACL 存取伺服器資料夾與備份的做法與驗證 | access, acl, sftp, permission, setup |
 | `decisions/gui-skins.md` | GUI 兩種風格、自製元件的理由與注意事項 | gui, skin, theme, slint, widgets |
+| `decisions/file-list.md` | 設定檔清單漏檔案的原因、數量限制與讀取順序 | files, config, list, limit, truncated |
 | `decisions/gui-settings-files.md` | GUI 設定檔損壞或讀不到時的處理 | gui, settings, config, corrupt, encoding |
 | `decisions/gui-structure.md` | GUI 程式依職責與分頁拆檔、狀態分組、畫面更新順序與驗證結果；兩邊的模組資料夾 | gui, agent, module, folder, structure, state, worker, refactor |
 | `decisions/app-icon.md` | 改用字母 A 圖示的理由、向量原稿與小尺寸處理 | icon, logo, svg, ico |

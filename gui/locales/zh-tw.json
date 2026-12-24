@@ -168,6 +168,7 @@
   "fact.threads": "執行緒",
   "fact.uptime": "運行時間",
   "files.choose": "請在左邊選擇檔案。",
+  "files.cut": "檔案太多，這些資料夾沒有全部列出：{folders}。要看其他檔案，請在上方輸入該資料夾。",
   "files.download_file": "下載檔案",
   "files.download_folder": "下載資料夾",
   "files.folder_count": "{count} 個檔案",

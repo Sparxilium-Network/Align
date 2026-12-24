@@ -492,8 +492,9 @@ pub fn fmt_size(bytes: u64) -> String {
 }
 
 /// Editable files from a `file_list` reply: entries look like `path  (123 bytes)` for files
-/// and `path/` for folders. Returns the rows and whether the listing was cut short.
-pub fn file_rows(v: &Value) -> (Vec<FileRow>, bool) {
+/// and `path/` for folders. Returns the rows and, when the listing was cut short, the
+/// folders with more in them (none named by an agent before 0.1.0.30).
+pub fn file_rows(v: &Value) -> (Vec<FileRow>, Option<Vec<String>>) {
     let rows = v["entries"]
         .as_array()
         .into_iter()
@@ -509,7 +510,11 @@ pub fn file_rows(v: &Value) -> (Vec<FileRow>, bool) {
             })
         })
         .collect();
-    (rows, v["truncated"].as_bool().unwrap_or(false))
+    let cut = (v["truncated"] == true).then(|| {
+        let names = v["truncated_in"].as_array().into_iter().flatten().filter_map(|f| f.as_str());
+        names.map(|f| if f.is_empty() { "/".into() } else { f.to_string() }).collect()
+    });
+    (rows, cut)
 }
 
 #[derive(Default)]
@@ -985,7 +990,10 @@ mod tests {
         let paths: Vec<_> = rows.iter().map(|r| r.path.as_str()).collect();
         assert_eq!(paths, ["plugins/LuckPerms/config.yml", "server.properties", "weird name (1).yml"]);
         assert_eq!(rows[0].size.as_str(), "2.0 KB");
-        assert!(cut);
+        assert_eq!(cut, Some(vec![]));
+        let v = json!({"truncated": true, "truncated_in": ["", "a/b"], "entries": []});
+        assert_eq!(file_rows(&v).1, Some(vec!["/".to_string(), "a/b".into()]));
+        assert_eq!(file_rows(&json!({"truncated": false, "entries": []})).1, None);
     }
 
     #[test]
