@@ -5,7 +5,7 @@ use slint::{ComponentHandle, Model, SharedString, Weak};
 
 use crate::{
     AppWindow, InstRow, MarketRow, MarketState, PlanRow, ReplaceRow, SettingsState,
-    SnapState, SourceRow, UploadState,
+    InstanceSettings, SnapState, SourceRow, UploadState,
     market::{api::{Confidence, Project}, plan::Plan},
     model,
     msg::{key_of, split_key},
@@ -25,7 +25,7 @@ fn strings(v: Vec<String>) -> slint::ModelRc<SharedString> {
 
 pub fn push_ui(st: &mut State, ui: &Weak<AppWindow>) {
     // In this order: `create` and `selection` set the selected instance the later parts belong to.
-    let parts = [list(st), detail(st), create(st), selection(st), props(st), core_jars(st), plugins(st), snapshots(st), market(st), files(st), log(st), status(st), settings(st)];
+    let parts = [list(st), detail(st), create(st), selection(st), props(st), core_jars(st), plugins(st), snapshots(st), setup(st), market(st), files(st), log(st), status(st), settings(st)];
     let ui = ui.clone();
     let _ = slint::invoke_from_event_loop(move || {
         let Some(ui) = ui.upgrade() else { return };
@@ -204,6 +204,46 @@ fn snapshots(st: &mut State) -> Part {
         g.set_note(note.into());
         g.set_error(error);
         ui.set_snapshot_list(model(list.iter().map(|v| v.to_string().into()).collect()));
+    })
+}
+
+/// The instance's settings; the fields are filled once and then belong to the user.
+fn setup(st: &mut State) -> Part {
+    let s = &mut st.setup;
+    if !std::mem::take(&mut s.dirty) {
+        return Box::new(|_| {});
+    }
+    let (fill, jvm, done) = (s.fill.take(), s.jvm.take(), std::mem::take(&mut s.done));
+    let (busy, note, error, ready) = (s.busy, s.note.clone(), s.error, !s.jars.is_empty());
+    let warnings = s.warnings.clone();
+    let jars: Vec<String> = s.jars.iter().map(view::jar_choice).collect();
+    Box::new(move |ui| {
+        let g = ui.global::<InstanceSettings>();
+        g.set_busy(busy);
+        g.set_note(note.into());
+        g.set_error(error);
+        g.set_ready(ready);
+        g.set_warnings(strings(warnings));
+        if let Some(f) = fill {
+            let mut javas = vec![tr("create.java_auto").to_string()];
+            javas.extend(crate::worker::settings::JAVAS.map(String::from));
+            if !javas.contains(&f.java) {
+                javas.push(f.java.clone());
+            }
+            g.set_jars(strings(jars));
+            g.set_jar(f.jar as i32);
+            g.set_memory(f.memory.into());
+            g.set_java(javas.iter().position(|j| *j == f.java).unwrap_or(0) as i32);
+            g.set_javas(strings(javas));
+            g.set_jvm_args(f.jvm_args.into());
+            g.set_autostart(f.autostart);
+        }
+        if let Some(args) = jvm {
+            g.set_jvm_args(args.into());
+        }
+        if done && ui.get_dialog() == "instance-settings" {
+            ui.set_dialog("".into());
+        }
     })
 }
 

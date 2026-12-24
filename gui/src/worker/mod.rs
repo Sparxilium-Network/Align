@@ -9,6 +9,7 @@ pub mod cart;
 pub mod market;
 pub mod plugins;
 mod props;
+pub mod settings;
 pub mod snapshots;
 mod sources;
 
@@ -93,6 +94,7 @@ fn handle_cmd(st: &mut State, cmd: Cmd, ev: &Events) {
         Cmd::PluginUpload(key, paths) => plugins::upload(st, ev, key, paths),
         Cmd::PluginDecide(answer) => plugins::decide(st, ev, &answer),
         Cmd::Snap(c) => snapshots::command(st, ev, c),
+        Cmd::Setup(c) => settings::command(st, ev, c),
         Cmd::Market(c) => market::command(st, ev, c),
         Cmd::PluginOp(key, op, plugin) => plugins::op(st, ev, key, op, plugin),
         Cmd::FilesLoad(key, dir) => files::load(st, ev, key, dir),
@@ -124,6 +126,8 @@ fn handle_event(st: &mut State, ev: Event, tx: &Events) {
         Event::ConsoleDone(key, id, r) => console::done(st, key, id, r),
         Event::PluginsUploaded(key, r) => plugins::uploaded(st, tx, key, r),
         Event::PluginDone(r) => plugins::done(st, r),
+        Event::Jars(key, r) => settings::listed(st, key, r),
+        Event::SetupSaved(key, r) => settings::saved(st, key, r),
         Event::Snaps(key, r) => snapshots::listed(st, key, r),
         Event::SnapDone(key, r) => snapshots::done(st, tx, key, r),
         Event::Market(e) => market::event(st, tx, e),

@@ -7,14 +7,14 @@ use slint::{ComponentHandle, Model, SharedString};
 use tokio::sync::mpsc;
 
 use crate::{
-    AppWindow, FileRow, MarketState, SnapPick, SnapState, UploadState,
+    AppWindow, FileRow, MarketState, InstanceSettings, SnapPick, SnapState, UploadState,
     config::{self, Settings},
     market::{self, http},
     model,
     msg::{Cmd, CreateReq, split_key},
     text::{highlight, i18n::{tr, trf}},
     ui::view,
-    worker::{cart::{CartCmd, Twin}, market::MarketCmd, snapshots::SnapCmd},
+    worker::{cart::{CartCmd, Twin}, market::MarketCmd, settings::{Form, SetupCmd}, snapshots::SnapCmd},
 };
 
 type Cmds = mpsc::UnboundedSender<Cmd>;
@@ -30,6 +30,7 @@ pub fn init(ui: &AppWindow, tx: &Cmds, prefs: &Rc<RefCell<Settings>>) {
     editor_colors(ui);
     props(ui, tx);
     create(ui, tx);
+    instance_settings(ui, tx);
     palette(ui, tx);
 }
 
@@ -392,6 +393,47 @@ fn props(ui: &AppWindow, tx: &Cmds) {
     ui.on_save_props(move || {
         let values = std::mem::take(&mut *e.borrow_mut());
         let _ = t.send(Cmd::PropsSave(w.unwrap().get_selected().to_string(), values));
+    });
+}
+
+/// The settings of the selected instance.
+fn instance_settings(ui: &AppWindow, tx: &Cmds) {
+    let g = ui.global::<InstanceSettings>();
+    fn form(ui: &AppWindow) -> Form {
+        let g = ui.global::<InstanceSettings>();
+        let java = match g.get_java() {
+            i if i > 0 => g.get_javas().row_data(i as usize).unwrap_or_default().to_string(),
+            _ => "auto".into(),
+        };
+        Form {
+            // -1 = none: no such place in the list
+            jar: g.get_jar() as usize,
+            memory: g.get_memory().into(),
+            java,
+            jvm_args: g.get_jvm_args().into(),
+            autostart: g.get_autostart(),
+        }
+    }
+    macro_rules! send {
+        ($on:ident, |$ui:ident, $key:ident| $cmd:expr) => {{
+            let (t, w) = (tx.clone(), ui.as_weak());
+            g.$on(move || {
+                let $ui = w.unwrap();
+                let $key = $ui.get_selected().to_string();
+                let _ = t.send(Cmd::Setup($cmd));
+            });
+        }};
+    }
+    send!(on_load, |_ui, key| SetupCmd::Load(key));
+    send!(on_picked, |ui, key| {
+        let f = form(&ui);
+        SetupCmd::Pick(key, f.jar, f.java)
+    });
+    send!(on_save, |ui, key| SetupCmd::Save(key, form(&ui)));
+    let (t, w) = (tx.clone(), ui.as_weak());
+    g.on_preset(move |name| {
+        let ui = w.unwrap();
+        let _ = t.send(Cmd::Setup(SetupCmd::Preset(ui.get_selected().into(), name.into(), form(&ui))));
     });
 }
 

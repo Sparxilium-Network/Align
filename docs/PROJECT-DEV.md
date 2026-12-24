@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-24 | Base commit: `26e5a1e`
+> Last modified: 2026-12-24 | Base commit: `f4ad0d6`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -46,6 +46,11 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
   optional port, nothing later. No port allocation, no managed `server.properties` keys,
   no RCON. `properties_set` validates values but owns no key. The port shown in the GUI is read
   from the server's own config, and the player count comes from a Server List Ping to it.
+- **Changing an instance.** `instance_jars` lists the stored core jars and the jars in the instance
+  folder; `instance_update` switches to any of them and sets memory, Java, JVM options and
+  autostart. All but autostart need a stopped server. The agent does not check whether a jar suits
+  the world, plugins or config; the GUI warns (`worker/settings.rs`). JVM options go after Align's
+  own; `-Xmx` and options that start something else than the core jar are refused.
 - **Plugins come through the GUI.** The GUI, not the agent, talks to Modrinth and Hangar
   (HTTPS only). It downloads a jar to a temporary folder, checks size, every published checksum
   and the archive, and uploads it like a jar picked by hand. All files are fetched and uploaded
@@ -126,7 +131,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `ui/theme.slint`, `ui/types.slint` | Colors, radii and sizes of both skins, dark and light, and other globals; rows the window gets from Rust |
 | `ui/{instance_list,instance_header,settings}.slint` | The list on the left; name, state and buttons of the selected instance; the settings page |
 | `ui/tabs/` | One file per tab of the selected instance |
-| `ui/dialogs/` | One file per dialog; `market.slint` has finding plugins, the install review and the export; `cart.slint` the cart |
+| `ui/dialogs/` | One file per dialog; `market.slint` has finding plugins, the install review and the export; `cart.slint` the cart; `instance_settings.slint` jar, memory, Java and JVM options |
 | `ui/controls/` | Buttons, fields, dropdowns, tabs (`widgets.slint`), line icons, title bar, scroll bar, log, config editor, resize grips |
 | `assets/` | Icon and font, see [gui/assets/README.md](../gui/assets/README.md) |
 

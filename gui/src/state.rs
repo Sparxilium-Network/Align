@@ -184,6 +184,26 @@ pub struct Snaps {
     pub dirty: bool,
 }
 
+/// The dialog with the settings of an instance.
+#[derive(Default)]
+pub struct Setup {
+    pub key: String,
+    /// `instance_jars` of it.
+    pub jars: Vec<Value>,
+    /// Values for the fields; pushed once.
+    pub fill: Option<crate::worker::settings::Form>,
+    /// New JVM options for the field; pushed once.
+    pub jvm: Option<String>,
+    pub warnings: Vec<String>,
+    pub busy: bool,
+    pub note: String,
+    pub error: bool,
+    /// Saved: close the dialog; pushed once.
+    pub done: bool,
+    /// Something above changed since the last push.
+    pub dirty: bool,
+}
+
 /// The dialog to find plugins, the plan under review and the updates found.
 #[derive(Default)]
 pub struct Market {
@@ -270,6 +290,7 @@ pub struct State {
     pub console: Console,
     pub plugins: Plugins,
     pub snaps: Snaps,
+    pub setup: Setup,
     pub market: Market,
     pub files: Files,
     pub props: PropsState,

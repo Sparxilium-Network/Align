@@ -52,6 +52,8 @@ pub struct SpawnSpec<'a> {
     pub dir: &'a Path,
     pub jar: &'a Path,
     pub memory: &'a str,
+    /// More options for the JVM, after Align's own (see `jvm_args`).
+    pub jvm_args: &'a str,
     /// Velocity rejects Paper's `--nogui` argument.
     pub velocity: bool,
     /// Extra environment variables (Velocircon RCON settings for a proxy).
@@ -150,6 +152,7 @@ impl ProcHandle {
             // when there is no terminal, as in the container.
             .arg("-Dterminal.ansi=true")
             .arg("-Dnet.kyori.ansi.colorLevel=indexed256")
+            .args(spec.jvm_args.split_whitespace())
             .arg("-jar")
             .arg(spec.jar)
             .args(if spec.velocity { None } else { Some("--nogui") })

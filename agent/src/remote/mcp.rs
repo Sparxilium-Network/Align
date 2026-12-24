@@ -13,7 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::{instance::{Dimension, Instance, Manager, Status}, remote::audit::Audit, text::logs::Level};
+use crate::{instance::{Dimension, Instance, Manager, Status, Update}, remote::audit::Audit, text::logs::Level};
 
 /// Identity of the caller (`ssh:<key comment or fingerprint>`), attached to each request.
 #[derive(Debug, Clone)]
@@ -141,7 +141,11 @@ pub struct UpdateArg {
     /// New heap size (instance must be stopped).
     pub memory: Option<String>,
     pub autostart: Option<bool>,
-    /// New core jar name (instance must be stopped).
+    /// Options for the JVM besides the heap size, separated by spaces; "" for none (instance must
+    /// be stopped).
+    pub jvm_args: Option<String>,
+    /// Another core jar as listed by instance_jars (instance must be stopped). Not checked
+    /// against the world, the plugins or the config.
     pub core_jar: Option<String>,
     /// New Java feature version (8, 11, 17, 21, 25) or "auto" for the one the core jar needs;
     /// downloaded from Adoptium when missing (instance must be stopped).
@@ -308,7 +312,7 @@ pub struct FileEditArg {
 // ------------------------------------------------------------------ helpers
 
 /// Read-only tools the GUI calls periodically; not written to the audit log for it.
-const POLL_UNAUDITED: &[&str] = &["instance_list", "instance_get", "logs_tail", "plugin_list", "instance_stats"];
+const POLL_UNAUDITED: &[&str] = &["instance_list", "instance_get", "instance_jars", "logs_tail", "plugin_list", "instance_stats"];
 
 /// The GUI (agent `ssh:...`).
 fn is_polling_client(agent: &str) -> bool {
@@ -499,6 +503,19 @@ impl AlignRpc {
         .await
     }
 
+    #[tool(description = "Jars an instance can be switched to with instance_update: every stored core jar and the jars in its folder, with what each one is and the Java version it needs.")]
+    async fn instance_jars(
+        &self,
+        Extension(parts): Extension<Parts>,
+        Parameters(a): Parameters<NameArg>,
+    ) -> Result<String, String> {
+        self.run(&parts, "instance_jars", Some(&a.name), json!({}), async |_| {
+            let i = self.mgr.get(&a.name)?;
+            js(&self.mgr.jar_choices(&i))
+        })
+        .await
+    }
+
     #[tool(description = "Resource usage: host CPU count, load average and memory, and per instance the java process CPU (% of one core since the previous call), resident memory, threads and uptime.")]
     async fn instance_stats(&self, Extension(parts): Extension<Parts>) -> Result<String, String> {
         self.run(&parts, "instance_stats", None, json!({}), async |_| js(&self.mgr.stats().await))
@@ -535,7 +552,7 @@ impl AlignRpc {
         .await
     }
 
-    #[tool(description = "Change memory, autostart, core jar or Java version. Memory, core jar and Java require the instance to be stopped; changes apply on next start. A Java version not yet installed is downloaded from Adoptium first.")]
+    #[tool(description = "Change memory, JVM options, autostart, core jar or Java version. All but autostart require the instance to be stopped; changes apply on next start. A Java version not yet installed is downloaded from Adoptium first.")]
     async fn instance_update(
         &self,
         Extension(parts): Extension<Parts>,
@@ -545,14 +562,18 @@ impl AlignRpc {
             &parts,
             "instance_update",
             Some(&a.name),
-            json!({"memory": a.memory, "autostart": a.autostart, "core_jar": a.core_jar, "java": a.java}),
+            json!({"memory": a.memory, "jvm_args": a.jvm_args, "autostart": a.autostart, "core_jar": a.core_jar, "java": a.java}),
             async |agent| {
                 let inst = self.mgr.get(&a.name)?;
                 let _guard = inst.acquire(&agent, "instance_update")?;
-                js(&self
-                    .mgr
-                    .update(&inst, a.memory.as_deref(), a.autostart, a.core_jar.as_deref(), a.java.as_deref(), &agent)
-                    .await?)
+                let u = Update {
+                    memory: a.memory.as_deref(),
+                    jvm_args: a.jvm_args.as_deref(),
+                    autostart: a.autostart,
+                    core_jar: a.core_jar.as_deref(),
+                    java: a.java.as_deref(),
+                };
+                js(&self.mgr.update(&inst, u, &agent).await?)
             },
         )
         .await

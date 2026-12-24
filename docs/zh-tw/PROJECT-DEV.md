@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-24 ｜ 基於 commit：`26e5a1e`
+> 最後修改：2026-12-24 ｜ 基於 commit：`f4ad0d6`
 
 [English](../PROJECT-DEV.md)
 
@@ -49,6 +49,10 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
   - 不分配埠、不管理 `server.properties` 欄位、不用 RCON。
   - `properties_set` 只檢查值是否合法，不擁有任何欄位。
   - GUI 顯示的埠，是從伺服器自己的設定讀出來的；線上人數則用 Server List Ping 向該埠查詢。
+- **更改實例。**
+  - `instance_jars` 列出已儲存的核心 jar 與實例資料夾裡的 jar；`instance_update` 可換成其中任何一個，也能更改記憶體、Java、JVM 參數與自動啟動。除了自動啟動，都要先停止伺服器。
+  - agent 不檢查 jar 與世界、插件、設定檔是否相容，由 GUI 顯示警告（`worker/settings.rs`）。
+  - JVM 參數接在 Align 自己的參數後面。不接受 `-Xmx`，也不接受會讓 Java 執行其他程式的參數。
 - **插件經由 GUI 安裝。**
   - 連到 Modrinth 與 Hangar 的是 GUI，不是 agent，而且只走 HTTPS。
   - GUI 把 jar 下載到暫存資料夾，檢查大小、網站公布的所有雜湊和壓縮檔內容，再像手動選的 jar 一樣上傳。全部檔案都下載並上傳完成後，才開始部署第一個。
@@ -110,7 +114,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `ui/theme.slint`、`ui/types.slint` | 兩種風格的顏色、圓角與尺寸（各有深色與淺色）及其他全域資料；Rust 傳給視窗的資料列 |
 | `ui/{instance_list,instance_header,settings}.slint` | 左側清單；目前實例的名稱、狀態與按鈕；設定頁 |
 | `ui/tabs/` | 實例的各個分頁，一個分頁一個檔案 |
-| `ui/dialogs/` | 對話框，一個一檔；`market.slint` 包含尋找插件、檢視安裝內容與匯出；`cart.slint` 是購物車 |
+| `ui/dialogs/` | 對話框，一個一檔；`market.slint` 包含尋找插件、檢視安裝內容與匯出；`cart.slint` 是購物車；`instance_settings.slint` 是 jar、記憶體、Java 與 JVM 參數 |
 | `ui/controls/` | 按鈕、輸入框、下拉選單、分頁（`widgets.slint`）、線條圖示、標題列、捲軸、日誌、設定檔編輯器、視窗縮放邊框 |
 | `assets/` | 圖示與字型，見 [gui/assets/README.zh-TW.md](../../gui/assets/README.zh-TW.md) |
 

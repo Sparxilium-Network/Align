@@ -73,6 +73,19 @@ pub fn software(i: &Value) -> (&'static str, &str) {
     (name, i["software_version"].as_str().unwrap_or(""))
 }
 
+/// A row of `instance_jars`: "Paper 1.21.4 · paper-1-21-4-232".
+pub fn jar_choice(j: &Value) -> String {
+    let name = j["core_jar"].as_str().unwrap_or("?");
+    let name = match name.strip_prefix("local:") {
+        Some(file) => trf("setup.local_jar", &[("file", &file)]),
+        None => name.to_string(),
+    };
+    match software(j) {
+        ("", _) => name,
+        (software, version) => format!("{software} {version} · {name}"),
+    }
+}
+
 /// The instances of one source, in list order.
 pub fn rows(list: &[Value], stats: &Value) -> Vec<InstRow> {
     list.iter()
@@ -131,6 +144,7 @@ pub fn facts(d: &Value, s: Option<&Value>) -> Vec<Fact> {
     add("fact.game_port", d["game_port"].as_u64().map(|p| p.to_string()).unwrap_or_default());
     add("fact.memory", str_of("memory"));
     add("fact.java", str_of("java"));
+    add("fact.jvm_args", str_of("jvm_args"));
     let yes_no = |k: &str| tr(if d[k].as_bool() == Some(true) { "common.yes" } else { "common.no" }).to_string();
     add("fact.autostart", yes_no("autostart"));
     add("fact.imported", yes_no("imported"));

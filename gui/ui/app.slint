@@ -21,6 +21,7 @@ import { MarketState, MarketDialog, PlanDialog, ExportDialog } from "dialogs/mar
 import { CartDialog } from "dialogs/cart.slint";
 import { PassphraseDialog } from "dialogs/passphrase.slint";
 import { PluginRow, PluginDialog } from "dialogs/plugin_details.slint";
+import { InstanceSettings, InstanceSettingsDialog } from "dialogs/instance_settings.slint";
 import { SnapState, SnapshotDialog } from "dialogs/snapshots.slint";
 import { ReplaceDialog } from "dialogs/upload.slint";
 import { WorldResetDialog } from "dialogs/world_reset.slint";
@@ -30,6 +31,7 @@ export { InstRow, Fact, PropRow, FileRow, LogLine, Chart }
 export { PluginRow }
 export { SettingsState, CoreJarRow, SourceRow } from "settings.slint";
 export { MarketState, MarketRow, CartRow, CartDep, PlanRow } from "dialogs/market.slint";
+export { InstanceSettings } from "dialogs/instance_settings.slint";
 export { SnapState, SnapRow, SnapPick } from "dialogs/snapshots.slint";
 export { UploadState, ReplaceRow } from "dialogs/upload.slint";
 
@@ -114,7 +116,7 @@ export component AppWindow inherits Window {
     in property <string> props-note;
     in property <bool> props-note-error;
 
-    // dialogs: "" | "create" | "world-reset" | "delete" | "market" | "cart" | "plan" | "export" | "replace" | "snapshots"
+    // dialogs: "" | "create" | "world-reset" | "delete" | "market" | "cart" | "plan" | "export" | "replace" | "snapshots" | "instance-settings"
     in-out property <string> dialog;
     in-out property <string> typed-name;
     // connected sources a new instance can go to
@@ -294,6 +296,7 @@ export component AppWindow inherits Window {
                     start => { root.action("start"); }
                     confirm(action) => { root.confirm-action = action; }
                     delete => { root.open-dialog("delete"); }
+                    settings => { root.open-dialog("instance-settings"); }
                     reset-world => {
                         root.reset-whole = true;
                         root.reset-overworld = false;
@@ -496,6 +499,12 @@ export component AppWindow inherits Window {
         }
     }
     if root.dialog == "replace": ReplaceDialog { close => { root.dialog = ""; } }
+    if root.dialog == "instance-settings": InstanceSettingsDialog {
+        instance: root.selected-name;
+        status: root.d-status;
+        kind: root.d-kind;
+        close => { root.dialog = ""; }
+    }
     if root.dialog == "snapshots": SnapshotDialog {
         instance: root.selected-name;
         status: root.d-status;

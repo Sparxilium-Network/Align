@@ -48,6 +48,9 @@ pub struct InstanceMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_jar: Option<String>,
     pub memory: String,
+    /// More JVM options, separated by spaces.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub jvm_args: String,
     pub autostart: bool,
     pub java: String,
     pub initialized: bool,
@@ -256,6 +259,7 @@ pub struct InstanceSummary {
     /// Read from server.properties / velocity.toml (the operator manages it).
     pub game_port: Option<u16>,
     pub memory: String,
+    pub jvm_args: String,
     pub autostart: bool,
     pub java: String,
     pub imported: bool,
@@ -267,6 +271,30 @@ pub struct InstanceSummary {
     pub busy: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_exit: Option<String>,
+}
+
+/// A jar an instance can be switched to.
+#[derive(Debug, Serialize)]
+pub struct JarChoice {
+    /// For instance_update: the name of a stored core jar, or "local:<file>" in the instance folder.
+    pub core_jar: String,
+    /// "paper", "folia" or "velocity" and its version; absent when the jar is none of them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub software: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub software_version: Option<String>,
+    /// Java version it would get with "auto".
+    pub java: String,
+}
+
+/// Changes to an instance; `None` = stays as it is.
+#[derive(Debug, Default)]
+pub struct Update<'a> {
+    pub memory: Option<&'a str>,
+    pub jvm_args: Option<&'a str>,
+    pub autostart: Option<bool>,
+    pub core_jar: Option<&'a str>,
+    pub java: Option<&'a str>,
 }
 
 #[derive(Debug, Serialize)]
@@ -318,6 +346,29 @@ pub struct Manager {
 const STATUS_CACHE_TTL: Duration = Duration::from_secs(10);
 
 static MEMORY_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([1-9][0-9]{0,5})([MG])$").unwrap());
+
+/// JVM options as typed or pasted: one space between them. The heap size has its own setting, and
+/// what makes the JVM run something else than the core jar is refused.
+fn normalize_jvm_args(s: &str) -> Result<String> {
+    let args: Vec<&str> = s.split_whitespace().collect();
+    for a in &args {
+        let name = a.split(['=', ':']).next().unwrap_or(a);
+        if !a.starts_with('-') || a.contains(['"', '\'']) {
+            bail!("'{a}' is not a JVM option: each starts with '-', without quotes or spaces inside");
+        }
+        if a.starts_with("-Xmx") {
+            bail!("leave out '{a}': the memory setting decides the maximum heap");
+        }
+        if ["-jar", "-cp", "-classpath", "--class-path", "-m", "--module", "-version", "--version", "-help", "--help", "-h", "-?"].contains(&name) {
+            bail!("leave out '{a}': Align starts the core jar itself");
+        }
+    }
+    let joined = args.join(" ");
+    if joined.len() > 4096 {
+        bail!("the JVM options are too long (at most 4096 characters)");
+    }
+    Ok(joined)
+}
 
 pub fn normalize_memory(m: &str) -> Result<String> {
     let up = m.trim().to_ascii_uppercase();
@@ -625,6 +676,7 @@ impl Manager {
             core_jar: m.core_label(),
             game_port: self.listen_addr(&m).map(|(_, p)| p),
             memory: m.memory.clone(),
+            jvm_args: m.jvm_args.clone(),
             autostart: m.autostart,
             java: m.java.clone(),
             imported: m.imported,
@@ -655,6 +707,13 @@ impl Manager {
             );
         }
         Ok(())
+    }
+
+    fn eula_text(&self, agent: &str, at: &str) -> String {
+        format!(
+            "# EULA (https://aka.ms/MinecraftEULA) accepted by the operator during setup ({}).\n# Instance created by '{agent}' at {at}\neula=true\n",
+            self.cfg.eula_accepted_at
+        )
     }
 
     /// New instance from a stored core jar. Nothing is managed afterwards: the port written
@@ -696,6 +755,7 @@ impl Manager {
             core_jar: core_jar.to_string(),
             local_jar: None,
             memory,
+            jvm_args: String::new(),
             autostart,
             java: java.clone(),
             initialized: false,
@@ -710,13 +770,7 @@ impl Manager {
             std::fs::create_dir_all(dir.join("plugins"))?;
             match kind {
                 Kind::Server => {
-                    std::fs::write(
-                        dir.join("eula.txt"),
-                        format!(
-                            "# EULA (https://aka.ms/MinecraftEULA) accepted by the operator during setup ({}).\n# Instance created by '{agent}' at {}\neula=true\n",
-                            self.cfg.eula_accepted_at, meta.created_at
-                        ),
-                    )?;
+                    std::fs::write(dir.join("eula.txt"), self.eula_text(agent, &meta.created_at))?;
                     let mut base = format!("#Minecraft server properties\nmotd={name}\n");
                     if let Some(p) = port {
                         base.push_str(&format!("server-port={p}\n"));
@@ -803,6 +857,7 @@ impl Manager {
             core_jar: String::new(),
             local_jar: Some(rel),
             memory,
+            jvm_args: String::new(),
             autostart: false,
             java,
             initialized: dir.join("logs").is_dir(),
@@ -817,50 +872,83 @@ impl Manager {
 
     // ---------------------------------------------------------------- update / delete
 
-    pub async fn update(
-        &self,
-        inst: &Arc<Instance>,
-        memory: Option<&str>,
-        autostart: Option<bool>,
-        core_jar: Option<&str>,
-        java: Option<&str>,
-        agent: &str,
-    ) -> Result<InstanceSummary> {
-        if (memory.is_some() || core_jar.is_some() || java.is_some()) && inst.proc().is_some() {
+    /// Every stored core jar, then the jars lying in the instance folder itself. Unknown jars are
+    /// listed too: which one fits is the user's decision.
+    pub fn jar_choices(&self, inst: &Instance) -> Vec<JarChoice> {
+        let mut m = inst.meta();
+        let mut names: Vec<(String, Option<String>)> = self.jars.list().into_iter().map(|j| (j.name, None)).collect();
+        let mut local: Vec<String> = std::fs::read_dir(self.dir(&m.name))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path().is_file())
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| n.to_ascii_lowercase().ends_with(".jar"))
+            .collect();
+        // The jar in use may lie deeper in the folder.
+        local.extend(m.local_jar.take().filter(|j| !local.contains(j)));
+        local.sort();
+        names.extend(local.into_iter().map(|j| (String::new(), Some(j))));
+        let mut out = Vec::new();
+        for (name, file) in names {
+            (m.core_jar, m.local_jar) = (name, file);
+            let server = self.software(&m);
+            out.push(JarChoice {
+                core_jar: m.core_label(),
+                java: self.pick_java(None, server.as_ref()),
+                software: server.as_ref().map(|s| s.loader.clone()),
+                software_version: server.map(|s| s.game_version),
+            });
+        }
+        out
+    }
+
+    pub async fn update(&self, inst: &Arc<Instance>, u: Update<'_>, agent: &str) -> Result<InstanceSummary> {
+        let needs_stop = u.memory.is_some() || u.jvm_args.is_some() || u.core_jar.is_some() || u.java.is_some();
+        if needs_stop && inst.proc().is_some() {
             bail!(
-                "instance '{}' is {:?}; stop it before changing memory, core jar or java",
+                "instance '{}' is {:?}; stop it before changing memory, JVM options, core jar or java",
                 inst.name,
                 inst.status()
             );
         }
         let mut m = inst.meta();
-        if let Some(mem) = memory {
+        if let Some(mem) = u.memory {
             m.memory = normalize_memory(mem)?;
         }
-        if let Some(j) = core_jar {
-            if !self.jars.exists(j) {
-                bail!("core jar '{j}' not found");
-            }
-            let is_velocity = jarinfo::server_jar_info(&self.jars.path(j)).is_some_and(|s| s.is_velocity());
-            if is_velocity != (m.kind == Kind::Velocity) {
-                bail!(
-                    "core jar '{j}' is {}; instance '{}' is a {}",
-                    if is_velocity { "a Velocity proxy jar" } else { "not a Velocity jar" },
-                    m.name,
-                    if m.kind == Kind::Velocity { "Velocity proxy" } else { "Paper/Folia server" }
-                );
-            }
-            m.core_jar = j.to_string();
-            m.local_jar = None;
+        if let Some(args) = u.jvm_args {
+            m.jvm_args = normalize_jvm_args(args)?;
         }
-        if let Some(a) = autostart {
+        if let Some(j) = u.core_jar {
+            // Whether the jar suits the world, the plugins and the config is not checked: the GUI
+            // warns, the user decides.
+            match j.strip_prefix("local:") {
+                Some(file) => {
+                    if !file.to_ascii_lowercase().ends_with(".jar") {
+                        bail!("'{file}' is not a jar");
+                    }
+                    (m.core_jar, m.local_jar) = (String::new(), Some(file.to_string()));
+                }
+                None if self.jars.exists(j) => (m.core_jar, m.local_jar) = (j.to_string(), None),
+                None => bail!("core jar '{j}' not found"),
+            }
+            let server = jarinfo::server_jar_info(&self.jar_path(&m)?);
+            m.kind = if server.is_some_and(|s| s.is_velocity()) { Kind::Velocity } else { Kind::Server };
+        }
+        if let Some(a) = u.autostart {
             m.autostart = a;
         }
-        if let Some(j) = java {
+        if let Some(j) = u.java {
             let server = self.jar_path(&m).ok().and_then(|p| jarinfo::server_jar_info(&p));
             let label = self.pick_java(Some(j), server.as_ref());
             self.java.ensure(&label, agent).await?;
             m.java = label;
+        }
+        let eula = self.dir(&m.name).join("eula.txt");
+        if m.kind == Kind::Server && inst.meta().kind == Kind::Velocity && !eula.exists() {
+            // A proxy has none, and the server would not start without it.
+            self.require_eula()?;
+            std::fs::write(eula, self.eula_text(agent, &util::now_rfc3339()))?;
         }
         self.save_meta(&m)?;
         *inst.meta.lock().unwrap() = m;
@@ -944,6 +1032,7 @@ impl Manager {
                     dir: &dir,
                     jar: &jar,
                     memory: &m.memory,
+                    jvm_args: &m.jvm_args,
                     velocity: m.kind == Kind::Velocity,
                     env: Vec::new(),
                 },
@@ -1291,6 +1380,54 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn jvm_args_are_checked() {
+        let ok = |s: &str| normalize_jvm_args(s).unwrap();
+        assert_eq!(ok("  -XX:+UseG1GC \n -Xms1G  -Dx.y=a:b "), "-XX:+UseG1GC -Xms1G -Dx.y=a:b");
+        assert_eq!(ok(" "), "");
+        for bad in ["-Xmx4G", "-jar", "x.jar", "--nogui x", "-cp=/tmp", "-Da=\"b c\"", "--module=x", "@file"] {
+            assert!(normalize_jvm_args(bad).is_err(), "{bad}");
+        }
+    }
+
+    fn write_jar(p: &std::path::Path, files: &[(&str, &str)]) {
+        use std::io::Write;
+        let mut z = zip::ZipWriter::new(std::fs::File::create(p).unwrap());
+        for (name, text) in files {
+            z.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(text.as_bytes()).unwrap();
+        }
+        z.finish().unwrap();
+    }
+
+    #[tokio::test]
+    async fn any_jar_can_be_chosen() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = test_mgr(dir.path());
+        let d = mgr.dir("s");
+        std::fs::create_dir_all(&d).unwrap();
+        let velocity = [("META-INF/MANIFEST.MF", "Main-Class: com.velocitypowered.proxy.Velocity\nImplementation-Version: 4.3.1\n")];
+        write_jar(&d.join("server.jar"), &[("META-INF/versions.list", "abc\t1.21.4\t1.21.4/paper-1.21.4.jar\n")]);
+        write_jar(&d.join("proxy.jar"), &velocity);
+        std::fs::write(d.join("odd.jar"), "not a zip").unwrap();
+        mgr.adopt("s", Some("server.jar"), "2G", Some("25")).await.unwrap();
+        mgr.rescan();
+        let inst = mgr.get("s").unwrap();
+        let list = mgr.jar_choices(&inst);
+        let names: Vec<_> = list.iter().map(|c| (c.core_jar.as_str(), c.software.as_deref())).collect();
+        assert_eq!(names, [("local:odd.jar", None), ("local:proxy.jar", Some("velocity")), ("local:server.jar", Some("paper"))]);
+        for (jar, kind) in [("local:proxy.jar", Kind::Velocity), ("local:odd.jar", Kind::Server)] {
+            mgr.update(&inst, Update { core_jar: Some(jar), jvm_args: Some("-Xss2M"), ..Default::default() }, "t").await.unwrap();
+            let m = inst.meta();
+            assert_eq!((m.core_label().as_str(), m.kind, m.jvm_args.as_str()), (jar, kind, "-Xss2M"));
+        }
+        assert!(d.join("eula.txt").exists(), "a proxy that became a server");
+        for bad in ["local:../x.jar", "local:none.jar", "local:eula.txt", "none"] {
+            assert!(mgr.update(&inst, Update { core_jar: Some(bad), ..Default::default() }, "t").await.is_err(), "{bad}");
+        }
+        assert_eq!(inst.meta().core_label(), "local:odd.jar", "a refused change leaves everything");
+    }
+
+    #[test]
     fn port_comes_from_the_servers_own_config() {
         let dir = tempfile::tempdir().unwrap();
         let mgr = test_mgr(dir.path());
@@ -1299,6 +1436,7 @@ pub(crate) mod tests {
             core_jar: String::new(),
             local_jar: None,
             memory: "2G".into(),
+            jvm_args: String::new(),
             autostart: false,
             java: "25".into(),
             initialized: true,

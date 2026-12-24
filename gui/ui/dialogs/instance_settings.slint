@@ -1,0 +1,103 @@
+// Settings of the selected instance: its jar or version, memory, Java, JVM options, autostart.
+import { Button, CheckBox, ComboBox, LineEdit, DialogFrame, Warning } from "../controls/widgets.slint";
+import { Theme, T } from "../theme.slint";
+
+export global InstanceSettings {
+    // the jars to choose from; `jar` starts as the one in use
+    in property <[string]> jars;
+    in-out property <int> jar: -1;
+    in-out property <string> memory;
+    // "auto" first, then the versions
+    in property <[string]> javas;
+    in-out property <int> java;
+    in-out property <string> jvm-args;
+    in-out property <bool> autostart;
+    // what may go wrong with the chosen jar and Java version
+    in property <[string]> warnings;
+    // the jars have been read; without them nothing can be saved
+    in property <bool> ready;
+    in property <bool> busy;
+    in property <string> note;
+    in property <bool> error;
+    callback load();
+    // another jar or Java version was picked: find the warnings
+    callback picked();
+    // put common options into `jvm-args`: "g1", "aikar", "zgc", "velocity", "server"
+    callback preset(string);
+    callback save();
+}
+
+export component InstanceSettingsDialog inherits DialogFrame {
+    in property <string> instance;
+    in property <string> status;
+    in property <string> kind;
+    callback close();
+
+    property <bool> stopped: root.status == "stopped" || root.status == "created";
+    property <bool> editable: root.stopped && InstanceSettings.ready && !InstanceSettings.busy;
+
+    box-width: 620px;
+    init => { InstanceSettings.load(); }
+    Text { text: T.format("setup.title", ["name", root.instance]); font-size: 16px; font-weight: 700; }
+    if !root.stopped: Text { text: T.get("setup.running"); color: Theme.warn; wrap: word-wrap; }
+    GridLayout {
+        spacing: 8px;
+        Row {
+            Text { text: T.get("setup.jar"); vertical-alignment: center; }
+            ComboBox {
+                model: InstanceSettings.jars;
+                current-index <=> InstanceSettings.jar;
+                enabled: root.editable;
+                selected => {
+                    // The other version may need another Java.
+                    InstanceSettings.java = 0;
+                    InstanceSettings.picked();
+                }
+            }
+        }
+        Row {
+            Text { text: T.get("list.memory"); vertical-alignment: center; }
+            LineEdit { text <=> InstanceSettings.memory; placeholder-text: "2G, 1536M"; enabled: root.editable; }
+        }
+        Row {
+            Text { text: "Java"; vertical-alignment: center; }
+            ComboBox {
+                model: InstanceSettings.javas;
+                current-index <=> InstanceSettings.java;
+                enabled: root.editable;
+                selected => { InstanceSettings.picked(); }
+            }
+        }
+        Row {
+            Text { text: T.get("setup.jvm"); vertical-alignment: center; }
+            LineEdit { text <=> InstanceSettings.jvm-args; placeholder-text: "-XX:+UseG1GC -Xms1G"; enabled: root.editable; }
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        Text { text: T.get("setup.presets"); color: Theme.muted; font-size: 11px; vertical-alignment: center; }
+        Button { text: "G1GC"; enabled: root.editable; clicked => { InstanceSettings.preset("g1"); } }
+        if root.kind != "velocity": Button { text: "G1GC (Aikar)"; enabled: root.editable; clicked => { InstanceSettings.preset("aikar"); } }
+        if root.kind == "velocity": Button { text: "G1GC (Velocity)"; enabled: root.editable; clicked => { InstanceSettings.preset("velocity"); } }
+        Button { text: "ZGC"; enabled: root.editable; clicked => { InstanceSettings.preset("zgc"); } }
+        Button { text: "-server"; enabled: root.editable; clicked => { InstanceSettings.preset("server"); } }
+        Button { text: T.get("setup.clear"); enabled: root.editable && InstanceSettings.jvm-args != ""; clicked => { InstanceSettings.jvm-args = ""; } }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    Text { text: T.get("setup.hint"); wrap: word-wrap; font-size: 11px; color: Theme.muted; }
+    CheckBox { text: T.get("create.autostart"); checked <=> InstanceSettings.autostart; enabled: InstanceSettings.ready && !InstanceSettings.busy; }
+    for w in InstanceSettings.warnings: Text { text: "• " + w; color: Theme.warn; wrap: word-wrap; }
+    if InstanceSettings.note != "": Text { text: InstanceSettings.note; color: InstanceSettings.error ? Theme.error : Theme.muted; wrap: word-wrap; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: T.get("common.cancel"); clicked => { root.close(); } }
+        Button {
+            text: InstanceSettings.warnings.length > 0 ? T.get("setup.save_anyway") : T.get("common.save");
+            primary: true;
+            danger: InstanceSettings.warnings.length > 0;
+            enabled: InstanceSettings.ready && !InstanceSettings.busy && InstanceSettings.memory != "";
+            clicked => { InstanceSettings.save(); }
+        }
+    }
+}

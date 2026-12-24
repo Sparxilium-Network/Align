@@ -14,6 +14,7 @@
 | `decisions/app-icon.md` | 改用字母 A 圖示的理由、向量原稿與小尺寸處理 | icon, logo, svg, ico |
 | `decisions/plugin-market.md` | 插件從 Modrinth 與 Hangar 安裝更新的做法、測試版與其他 Minecraft 版本、購物車、手動上傳多個 jar、圖片與詳細資料、來源紀錄、啟用停用、匯出 | plugin, cart, upload, modrinth, hangar, sha512, disable, export, beta, version |
 | `decisions/plugin-snapshots.md` | 插件快照的內容範圍、存放位置與還原規則 | plugin, snapshot, restore, backup, config |
+| `decisions/instance-settings.md` | 更換實例的版本或 jar、記憶體、Java、JVM 參數與常用參數的做法、警告與驗證 | instance, jar, version, memory, java, jvm, gc, zgc, aikar |
 | `decisions/pending-changes.md` | 判斷與標示重新啟動後才生效的變更 | pending, restart, plugin, properties, highlight |
 | `decisions/ssh-connection-limits.md` | 已登入與尚未登入的 SSH 連線分開限制、登入期限 | ssh, connection, limit, login, timeout |
 | `decisions/world-reset.md` | 部分重置只刪區塊、保留種子與玩家資料，終界龍戰鬥重設 | world, reset, seed, legacy, dragon, nbt |
