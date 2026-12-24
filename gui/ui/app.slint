@@ -18,6 +18,7 @@ import { ConfirmDialog } from "dialogs/confirm.slint";
 import { CreateDialog } from "dialogs/create.slint";
 import { DeleteDialog } from "dialogs/delete.slint";
 import { MarketState, MarketDialog, PlanDialog, ExportDialog } from "dialogs/market.slint";
+import { CartDialog } from "dialogs/cart.slint";
 import { PassphraseDialog } from "dialogs/passphrase.slint";
 import { PluginRow, PluginDialog } from "dialogs/plugin_details.slint";
 import { SnapState, SnapshotDialog } from "dialogs/snapshots.slint";
@@ -28,7 +29,7 @@ export { Theme, WindowCtl, T, Pending }
 export { InstRow, Fact, PropRow, FileRow, LogLine, Chart }
 export { PluginRow }
 export { SettingsState, CoreJarRow, SourceRow } from "settings.slint";
-export { MarketState, MarketRow, CartRow, PlanRow } from "dialogs/market.slint";
+export { MarketState, MarketRow, CartRow, CartDep, PlanRow } from "dialogs/market.slint";
 export { SnapState, SnapRow, SnapPick } from "dialogs/snapshots.slint";
 export { UploadState, ReplaceRow } from "dialogs/upload.slint";
 
@@ -113,7 +114,7 @@ export component AppWindow inherits Window {
     in property <string> props-note;
     in property <bool> props-note-error;
 
-    // dialogs: "" | "create" | "world-reset" | "delete" | "market" | "plan" | "export" | "replace" | "snapshots"
+    // dialogs: "" | "create" | "world-reset" | "delete" | "market" | "cart" | "plan" | "export" | "replace" | "snapshots"
     in-out property <string> dialog;
     in-out property <string> typed-name;
     // connected sources a new instance can go to
@@ -463,7 +464,15 @@ export component AppWindow inherits Window {
     }
 
     // ---------------------------------------------------------- plugin sites
-    if root.dialog == "market": MarketDialog { close => { root.dialog = ""; } }
+    if root.dialog == "market": MarketDialog {
+        close => { root.dialog = ""; }
+        show-cart => { root.dialog = "cart"; }
+    }
+    if root.dialog == "cart": CartDialog {
+        instance: root.selected-name;
+        close => { root.dialog = ""; }
+        find => { root.dialog = "market"; }
+    }
     if root.dialog == "plan": PlanDialog {
         instance: root.selected-name;
         close => { root.dialog = MarketState.back; }

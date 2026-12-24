@@ -24,12 +24,12 @@ export component PluginsTab inherits Rectangle {
         padding-top: 4px;
         HorizontalLayout {
             spacing: 6px;
-            Button { text: T.get("market.find"); icon: Icons.search; primary: true; enabled: !root.busy; clicked => { MarketState.show-cart = false; root.open-dialog("market"); } }
+            Button { text: T.get("market.find"); icon: Icons.search; primary: true; enabled: !root.busy; clicked => { root.open-dialog("market"); } }
             if MarketState.cart.length > 0: Button {
                 text: T.format("market.cart", ["count", MarketState.cart.length]);
                 icon: Icons.cart;
                 enabled: !root.busy;
-                clicked => { MarketState.show-cart = true; root.open-dialog("market"); }
+                clicked => { root.open-dialog("cart"); }
             }
             Button { text: T.get("market.check"); icon: Icons.restart; enabled: !root.busy && !MarketState.busy; clicked => { MarketState.check-updates(); } }
             if MarketState.updates > 0: Button {

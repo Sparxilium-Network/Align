@@ -183,6 +183,11 @@ impl Dependency {
         self.project_id.is_none() && self.version_id.is_none()
     }
 
+    /// Tells the dependencies of a release apart.
+    pub fn key(&self) -> String {
+        self.project_id.clone().or_else(|| self.version_id.clone()).unwrap_or_else(|| self.label())
+    }
+
     pub fn label(&self) -> String {
         self.name
             .clone()

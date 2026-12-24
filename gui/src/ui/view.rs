@@ -243,7 +243,7 @@ pub fn snapshot_rows(list: &[Value]) -> Vec<SnapRow> {
 }
 
 /// One paragraph of at most `max` characters.
-fn shorten(text: &str, max: usize) -> String {
+pub fn shorten(text: &str, max: usize) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if line.chars().count() <= max { line } else { line.chars().take(max).chain(['…']).collect() }
 }

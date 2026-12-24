@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::{
     Installed,
-    api::{ApiError, ApiResult, Channel, Confidence, PluginProvider, Release, TargetEnvironment, invalid},
+    api::{ApiError, ApiResult, Channel, Confidence, Dependency, PluginProvider, Release, TargetEnvironment, invalid},
 };
+use crate::text::i18n::tr;
 
 const MAX_DEPTH: usize = 32;
 const MAX_ITEMS: usize = 128;
@@ -24,9 +25,18 @@ pub struct Item {
 pub struct Choice {
     pub release: Release,
     pub title: String,
-    /// Also take its optional dependencies.
-    pub optional: bool,
+    /// Keys of its optional dependencies to take as well.
+    pub optional: Vec<String>,
     pub target: TargetEnvironment,
+}
+
+impl Choice {
+    /// Site and project id of the plugin and of all its site offers with it.
+    pub fn projects(&self) -> Vec<(String, String)> {
+        let r = &self.release;
+        let deps = r.dependencies.iter().filter(|d| !d.incompatible).filter_map(|d| d.project_id.clone());
+        std::iter::once(r.project_id.clone()).chain(deps).map(|p| (r.provider_id.clone(), p)).collect()
+    }
 }
 
 /// A dependency the user has to see to.
@@ -34,7 +44,6 @@ pub struct Choice {
 pub struct Manual {
     pub name: String,
     pub url: String,
-    pub required: bool,
     /// Its site has no version for this server; it may be meant for another platform.
     pub unfit: bool,
 }
@@ -53,7 +62,7 @@ pub struct Plan {
 impl Plan {
     /// The site does not confirm that everything fits this server.
     pub fn needs_confirmation(&self) -> bool {
-        self.manual.iter().any(|m| m.required) || self.items.iter().any(|i| i.release.confidence != Confidence::Verified)
+        !self.manual.is_empty() || self.items.iter().any(|i| i.release.confidence != Confidence::Verified)
     }
 }
 
@@ -120,61 +129,72 @@ impl<'a> Planner<'a> {
         if release.download.is_none() {
             if dependency {
                 let url = (self.sites)(&key.0)?.project(&key.1)?.page;
-                self.manual(Manual { name: title, url, required: true, unfit: false });
+                self.manual(Manual { name: title, url, unfit: false });
                 return Ok(());
             }
             return invalid("This version can only be downloaded from its website");
         }
         self.chosen.insert(key, release.clone());
         for d in &release.dependencies {
-            if d.incompatible || (!d.required && !by.optional) {
+            // Only the picked plugin's own optional dependencies were offered to the user.
+            let wanted = by.release.id == release.id && by.release.provider_id == release.provider_id && by.optional.contains(&d.key());
+            if d.incompatible || (!d.required && !wanted) {
                 continue;
             }
-            if d.manual() {
-                let name = d.label();
-                if !self.installed.iter().any(|p| p.name.eq_ignore_ascii_case(&name)) {
-                    self.manual(Manual { name, url: d.external_url.clone().unwrap_or_default(), required: d.required, unfit: false });
+            if !d.required {
+                // One that does not work out is no reason to leave the plugin out.
+                let before = (self.chosen.clone(), self.plan.clone());
+                if let Err(e) = self.depend(&release, d, by, depth) {
+                    (self.chosen, self.plan) = before;
+                    self.plan.failed.push((self.name(&release, d), e.to_string()));
                 }
                 continue;
             }
-            let site = (self.sites)(&release.provider_id)?;
-            let next = match (&d.project_id, &d.version_id) {
-                (project, Some(v)) => site.release(project.as_deref(), v, &by.target),
-                (Some(p), None) => {
-                    let known = self.chosen.get(&(release.provider_id.clone(), p.clone()));
-                    match known.or(self.picked(&release.provider_id, p).map(|c| &c.release)) {
-                        Some(r) => Ok(r.clone()),
-                        None => match site.releases(p, &by.target) {
-                            // Files for several platforms list what each of them needs, such as
-                            // Fabric API for a jar that also runs on Paper: the user decides.
-                            Ok(l) if l.is_empty() => {
-                                if d.required {
-                                    self.unfit(site, p)?;
-                                }
-                                continue;
-                            }
-                            // Allowing test versions of a plugin is no wish for those of its dependencies.
-                            Ok(mut l) => {
-                                let i = l.iter().position(|r| r.channel == Channel::Release).unwrap_or(0);
-                                Ok(l.swap_remove(i))
-                            }
-                            Err(e) => Err(e),
-                        },
-                    }
-                }
-                (None, None) => continue,
-            };
-            let next = next.map_err(|e| ApiError::Invalid(format!("Dependency {}: {e}", d.label())));
-            match next {
-                Ok(n) => self.add(n, by, true, depth + 1)?,
-                // An optional one that does not fit is no reason to stop.
-                Err(_) if !d.required => {}
-                Err(e) => return Err(e),
-            }
+            self.depend(&release, d, by, depth)?;
         }
         let replaces = linked.or(named).map(|p| (p.name.clone(), p.version.clone()));
         self.plan.items.push(Item { release, title, replaces, dependency });
         Ok(())
+    }
+
+    /// A dependency's title, or its id when its site does not answer.
+    fn name(&self, of: &Release, d: &Dependency) -> String {
+        let title = |p: &String| (self.sites)(&of.provider_id).and_then(|s| s.project(p)).ok().map(|p| p.title);
+        d.project_id.as_ref().and_then(title).unwrap_or_else(|| d.label())
+    }
+
+    /// Add what `release` depends on.
+    fn depend(&mut self, release: &Release, d: &Dependency, by: &'a Choice, depth: usize) -> ApiResult<()> {
+        if d.manual() {
+            let name = d.label();
+            if !self.installed.iter().any(|p| p.name.eq_ignore_ascii_case(&name)) {
+                self.manual(Manual { name, url: d.external_url.clone().unwrap_or_default(), unfit: false });
+            }
+            return Ok(());
+        }
+        let site = (self.sites)(&release.provider_id)?;
+        let failed = |e: ApiError| ApiError::Invalid(format!("Dependency {}: {e}", d.label()));
+        let next = match (&d.project_id, &d.version_id) {
+            (project, Some(v)) => site.release(project.as_deref(), v, &by.target).map_err(failed)?,
+            (Some(p), None) => {
+                let known = self.chosen.get(&(release.provider_id.clone(), p.clone()));
+                match known.or(self.picked(&release.provider_id, p).map(|c| &c.release)) {
+                    Some(r) => r.clone(),
+                    None => {
+                        let mut list = site.releases(p, &by.target).map_err(failed)?;
+                        if list.is_empty() {
+                            // Files for several platforms list what each of them needs, such as
+                            // Fabric API for a jar that also runs on Paper: the user decides.
+                            return if d.required { self.unfit(site, p) } else { invalid(tr("market.no_fit")) };
+                        }
+                        // Allowing test versions of a plugin is no wish for those of its dependencies.
+                        list.swap_remove(list.iter().position(|r| r.channel == Channel::Release).unwrap_or(0))
+                    }
+                }
+            }
+            (None, None) => return Ok(()),
+        };
+        self.add(next, by, true, depth + 1)
     }
 
     /// A required dependency without a version for this server, unless it is there already.
@@ -184,7 +204,7 @@ impl<'a> Planner<'a> {
             i.name.eq_ignore_ascii_case(&p.title) || i.link.as_ref().is_some_and(|l| l.provider == p.provider_id && l.project == p.id)
         };
         if !self.installed.iter().any(there) {
-            self.manual(Manual { name: p.title, url: p.page, required: true, unfit: true });
+            self.manual(Manual { name: p.title, url: p.page, unfit: true });
         }
         Ok(())
     }
@@ -307,7 +327,7 @@ pub mod tests {
 
     fn pick(r: Release) -> Choice {
         let target = TargetEnvironment::new("paper", "1.21.4", vec![], false).unwrap();
-        Choice { title: r.project_id.to_uppercase(), release: r, optional: false, target }
+        Choice { title: r.project_id.to_uppercase(), release: r, optional: vec![], target }
     }
 
     fn several(site: &Fake, picked: &[Choice], installed: &[Installed]) -> Plan {
@@ -315,7 +335,8 @@ pub mod tests {
     }
 
     fn plan(site: &Fake, r: Release, installed: &[Installed], optional: bool) -> ApiResult<Plan> {
-        let p = several(site, &[Choice { optional, ..pick(r) }], installed);
+        let keys = r.dependencies.iter().filter(|_| optional).map(Dependency::key).collect();
+        let p = several(site, &[Choice { optional: keys, ..pick(r) }], installed);
         match p.failed.first() {
             Some((_, e)) => invalid(e.clone()),
             None => Ok(p),
@@ -397,6 +418,20 @@ pub mod tests {
         // Picked from another site under the same title: not taken twice.
         let other = Choice { title: "B".into(), ..pick(Release { provider_id: "other".into(), project_id: "bee".into(), ..release("bee", "9") }) };
         assert_eq!(files(&several(&site, &[needs_b("a"), other], &[])), ["bee-9.jar", "a-1.jar"]);
+    }
+
+    #[test]
+    fn only_chosen_optional_dependencies_come_along() {
+        // "o" itself offers "deep", which nobody was asked about.
+        let site = Fake(vec![needs(release("o", "1"), "deep", false, false), release("deep", "1"), release("q", "1")]);
+        let a = ["o", "q", "gone"].iter().fold(release("a", "1"), |r, d| needs(r, d, false, false));
+        let with = |keys: &[&str]| several(&site, &[Choice { optional: keys.iter().map(|s| s.to_string()).collect(), ..pick(a.clone()) }], &[]);
+        assert_eq!(files(&with(&[])), ["a-1.jar"]);
+        assert_eq!(files(&with(&["o"])), ["o-1.jar", "a-1.jar"]);
+        // One without a version for this server is named; the plugin still goes in.
+        let p = with(&["gone", "q"]);
+        assert_eq!((files(&p), p.failed.len(), p.failed[0].0.as_str()), (vec!["q-1.jar", "a-1.jar"], 1, "GONE"));
+        assert!(!p.needs_confirmation());
     }
 
     #[test]

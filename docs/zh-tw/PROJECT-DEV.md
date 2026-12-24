@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-24 ｜ 基於 commit：`ad23b5c`
+> 最後修改：2026-12-24 ｜ 基於 commit：`e6150ae`
 
 [English](../PROJECT-DEV.md)
 
@@ -56,6 +56,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 - **測試版。** 更新預設只提供正式版；使用者可在插件的詳細資料裡，允許某個專案使用 Beta 與 Alpha 版。這個選擇適用於該專案的所有實例，存在設定檔旁的 `plugin-tests.json`。檢查更新時會列出只有測試版的插件。依賴只要有正式版就一律用正式版。
 - **插件購物車。**
   - 為一個實例選的版本會一起規劃、一次安裝。每個實例各有一個購物車，只存在記憶體，關閉 GUI 就清空。
+  - 購物車是獨立的對話框，列出每個插件的說明、頁面、必要依賴與可選依賴；可選依賴有勾選才會安裝。
   - 選的插件共用依賴；依賴若也在購物車裡，以選的版本為準，不取最新版。
   - 無法規劃的插件會略過，並在檢視畫面列出。必要依賴沒有適合這台伺服器的版本時也會列出，並要求確認。裝好的會移出購物車，其餘留著。
   - 購物車裡已有另一個網站的同名插件時會先詢問：改用新的，或仍要兩個都加入。之後若發現兩個 jar 其實是同一個插件，會在做任何變更前停止安裝。
@@ -96,7 +97,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `src/msg.rs`、`src/state.rs` | 視窗與背景工作之間的指令與事件；背景工作的狀態，每個分頁一份 |
 | `src/worker/` | 背景工作的主迴圈與輪詢（`mod.rs`；各來源在背景讀取，互不等待）；各分頁或對話框的指令與結果處理，一個分頁一個檔案 |
 | `src/market/` | Modrinth 與 Hangar 用戶端、含依賴的安裝計畫、下載檢查、圖片、匯出。會阻塞執行緒；移植自 Smart Plugin Assistant |
-| `src/ui/{callbacks,push}.rs` | 各分頁按鈕與欄位的動作；把狀態複製到視窗 |
+| `src/ui/{callbacks,push,cart}.rs` | 各分頁按鈕與欄位的動作；把狀態複製到視窗；購物車的各列 |
 | `src/ui/{view,settings_ui,window}.rs` | 把 agent 資料轉成畫面資料；設定頁；無邊框視窗的移動、縮放與關閉 |
 | `src/text/i18n.rs` | `locales/*.json` 的文字（兩種語言的 key 必須相同） |
 | `src/text/{highlight,ansi}.rs` | 設定檔編輯器與主控台的上色 |
@@ -107,7 +108,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `ui/theme.slint`、`ui/types.slint` | 兩種風格的顏色、圓角與尺寸（各有深色與淺色）及其他全域資料；Rust 傳給視窗的資料列 |
 | `ui/{instance_list,instance_header,settings}.slint` | 左側清單；目前實例的名稱、狀態與按鈕；設定頁 |
 | `ui/tabs/` | 實例的各個分頁，一個分頁一個檔案 |
-| `ui/dialogs/` | 對話框，一個一檔；`market.slint` 包含尋找插件、購物車、檢視安裝內容與匯出 |
+| `ui/dialogs/` | 對話框，一個一檔；`market.slint` 包含尋找插件、檢視安裝內容與匯出；`cart.slint` 是購物車 |
 | `ui/controls/` | 按鈕、輸入框、下拉選單、分頁（`widgets.slint`）、線條圖示、標題列、捲軸、日誌、設定檔編輯器、視窗縮放邊框 |
 | `assets/` | 圖示與字型，見 [gui/assets/README.zh-TW.md](../../gui/assets/README.zh-TW.md) |
 

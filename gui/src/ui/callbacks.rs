@@ -194,11 +194,13 @@ fn market(ui: &AppWindow, tx: &Cmds) {
             "both" => Twin::Both,
             _ => Twin::Ask,
         };
-        MarketCmd::Cart(CartCmd::Add(g.get_version().max(0) as usize, g.get_optional(), twin))
+        MarketCmd::Cart(CartCmd::Add(g.get_version().max(0) as usize, twin))
     });
     send!(on_cart_remove, |_ui, _key, i| MarketCmd::Cart(CartCmd::Remove(i.max(0) as usize)));
     send!(on_cart_remove_open, |_ui, _key| MarketCmd::Cart(CartCmd::RemoveOpen));
     send!(on_cart_clear, |_ui, _key| MarketCmd::Cart(CartCmd::Clear));
+    send!(on_cart_look, |_ui, _key| MarketCmd::Cart(CartCmd::Look));
+    send!(on_cart_optional, |_ui, _key, i, dep, on| MarketCmd::Cart(CartCmd::Optional(i.max(0) as usize, dep.into(), on)));
     send!(on_review, |_ui, _key| MarketCmd::Cart(CartCmd::Review));
     send!(on_apply, |_ui, _key| MarketCmd::Apply);
     send!(on_check_updates, |_ui, key| MarketCmd::CheckUpdates(key));

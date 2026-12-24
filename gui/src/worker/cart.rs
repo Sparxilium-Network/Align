@@ -21,13 +21,17 @@ pub enum Twin {
 }
 
 pub enum CartCmd {
-    /// version of the open project, with its optional dependencies
-    Add(usize, bool, Twin),
+    /// version of the open project
+    Add(usize, Twin),
     /// position in the cart
     Remove(usize),
     /// Take out the open project.
     RemoveOpen,
     Clear,
+    /// The cart was opened: ask again about projects whose site did not answer.
+    Look,
+    /// position in the cart, key of its optional dependency, install it too
+    Optional(usize, String, bool),
     /// Work out what installing the whole cart does.
     Review,
 }
@@ -48,7 +52,7 @@ pub fn command(st: &mut State, ev: &Events, cmd: CartCmd) {
     (st.market.note, st.market.error) = (String::new(), false);
     st.market.twin.clear();
     match cmd {
-        CartCmd::Add(i, optional, twin) => add(st, i, optional, twin),
+        CartCmd::Add(i, twin) => add(st, i, twin),
         CartCmd::Remove(i) => {
             if let Some(c) = st.market.carts.get_mut(&key).filter(|c| i < c.len()) {
                 c.remove(i);
@@ -65,12 +69,28 @@ pub fn command(st: &mut State, ev: &Events, cmd: CartCmd) {
         CartCmd::Clear => {
             st.market.carts.remove(&key);
         }
+        CartCmd::Look => {
+            let m = &mut st.market;
+            for id in m.carts.get(&key).into_iter().flatten().flat_map(Choice::projects) {
+                if m.projects.get(&id).is_some_and(Option::is_none) {
+                    m.projects.remove(&id);
+                }
+            }
+        }
+        CartCmd::Optional(i, dep, on) => {
+            if let Some(c) = st.market.carts.get_mut(&key).and_then(|c| c.get_mut(i)) {
+                c.optional.retain(|d| *d != dep);
+                if on {
+                    c.optional.push(dep);
+                }
+            }
+        }
         CartCmd::Review => review(st, ev, key),
     }
 }
 
 /// Another version of a project already in the cart takes its place.
-fn add(st: &mut State, i: usize, optional: bool, twin: Twin) {
+fn add(st: &mut State, i: usize, twin: Twin) {
     let m = &mut st.market;
     let Some((row, releases)) = &m.open else { return };
     let (Some(p), Some(r), Some(target)) = (m.rows.get(*row), releases.get(i), m.target.clone()) else { return };
@@ -78,9 +98,13 @@ fn add(st: &mut State, i: usize, optional: bool, twin: Twin) {
         (m.note, m.error) = (tr("market.website_only").into(), true);
         return;
     }
-    let choice = Choice { release: r.clone(), title: p.title.clone(), optional, target };
+    let mut choice = Choice { release: r.clone(), title: p.title.clone(), optional: vec![], target };
+    m.projects.insert((p.provider_id.clone(), p.id.clone()), Some(p.clone()));
     let cart = m.carts.entry(m.key.clone()).or_default();
     if let Some(c) = cart.iter_mut().find(|c| same_project(c, &p.provider_id, &p.id)) {
+        // What was chosen with the other version stays, if this one offers it too.
+        choice.optional = std::mem::take(&mut c.optional);
+        choice.optional.retain(|k| r.dependencies.iter().any(|d| d.key() == *k));
         *c = choice;
         return;
     }
@@ -160,22 +184,34 @@ mod tests {
         };
         let picked = |st: &State, key: &str| st.market.carts.get(key).map_or(vec![], |c| c.iter().map(|c| c.release.file_name.clone()).collect());
         open(&mut st, "s/one", "a");
-        command(&mut st, &tx, CartCmd::Add(0, false, Twin::Ask));
-        command(&mut st, &tx, CartCmd::Add(1, false, Twin::Ask));
+        command(&mut st, &tx, CartCmd::Add(0, Twin::Ask));
+        command(&mut st, &tx, CartCmd::Add(1, Twin::Ask));
         assert_eq!(picked(&st, "s/one"), ["a-1.jar"]);
         // Only on the website: refused with a note.
-        command(&mut st, &tx, CartCmd::Add(2, false, Twin::Ask));
+        command(&mut st, &tx, CartCmd::Add(2, Twin::Ask));
         assert!(st.market.error && picked(&st, "s/one") == ["a-1.jar"]);
         open(&mut st, "s/two", "b");
-        command(&mut st, &tx, CartCmd::Add(0, false, Twin::Ask));
+        command(&mut st, &tx, CartCmd::Add(0, Twin::Ask));
         command(&mut st, &tx, CartCmd::RemoveOpen);
         assert!(picked(&st, "s/two").is_empty());
         // Back at the first one its cart is still there.
         open(&mut st, "s/one", "b");
-        command(&mut st, &tx, CartCmd::Add(0, false, Twin::Ask));
+        command(&mut st, &tx, CartCmd::Add(0, Twin::Ask));
         assert_eq!(picked(&st, "s/one"), ["a-1.jar", "b-2.jar"]);
         installed(&mut st, "s/one", &[("x".into(), Link::of(&release("a", "1"))), ("y".into(), Link::of(&release("b", "9")))]);
         assert_eq!(picked(&st, "s/one"), ["b-2.jar"]);
+        // An optional dependency chosen in the cart; another version without it drops the choice.
+        let dep = crate::market::api::Dependency::new(Some("o".into()), None, false, false).unwrap();
+        st.market.open.as_mut().unwrap().1[1].dependencies.push(dep);
+        let optional = |st: &State| st.market.carts["s/one"][0].optional.join(" ");
+        command(&mut st, &tx, CartCmd::Add(1, Twin::Ask));
+        command(&mut st, &tx, CartCmd::Optional(0, "o".into(), true));
+        command(&mut st, &tx, CartCmd::Optional(0, "o".into(), true));
+        assert_eq!(optional(&st), "o");
+        command(&mut st, &tx, CartCmd::Add(1, Twin::Ask));
+        assert_eq!(optional(&st), "o");
+        command(&mut st, &tx, CartCmd::Add(0, Twin::Ask));
+        assert_eq!((optional(&st), picked(&st, "s/one")), (String::new(), vec!["b-2.jar".to_string()]));
         // The same name from another site: asked first, then replaced or kept next to it.
         let other_site = |st: &mut State| {
             st.market.rows[0].provider_id = "other".into();
@@ -186,15 +222,15 @@ mod tests {
         };
         other_site(&mut st);
         let sites = |st: &State| st.market.carts["s/one"].iter().map(|c| c.release.provider_id.clone()).collect::<Vec<_>>();
-        command(&mut st, &tx, CartCmd::Add(1, false, Twin::Ask));
+        command(&mut st, &tx, CartCmd::Add(1, Twin::Ask));
         assert!(!st.market.twin.is_empty() && sites(&st) == ["test"]);
-        command(&mut st, &tx, CartCmd::Add(1, false, Twin::Both));
+        command(&mut st, &tx, CartCmd::Add(1, Twin::Both));
         assert!(st.market.twin.is_empty() && sites(&st) == ["test", "other"]);
         // Changing the version afterwards does not ask again.
-        command(&mut st, &tx, CartCmd::Add(0, false, Twin::Ask));
+        command(&mut st, &tx, CartCmd::Add(0, Twin::Ask));
         assert!(st.market.twin.is_empty() && picked(&st, "s/one") == ["b-2.jar", "b-2.jar"]);
         command(&mut st, &tx, CartCmd::Remove(1));
-        command(&mut st, &tx, CartCmd::Add(0, false, Twin::Replace));
+        command(&mut st, &tx, CartCmd::Add(0, Twin::Replace));
         assert_eq!(sites(&st), ["other"]);
         // The instance is gone or runs something else now: nothing is planned.
         command(&mut st, &tx, CartCmd::Review);

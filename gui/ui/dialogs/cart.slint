@@ -1,0 +1,191 @@
+// The cart: the plugins picked for an instance, each with its page and its optional installs.
+import { ListView, ScrollView } from "std-widgets.slint";
+import { Button, CheckBox } from "../controls/widgets.slint";
+import { Icons } from "../controls/icons.slint";
+import { Theme, T } from "../theme.slint";
+import { SideScrollBar } from "../controls/scroll_bar.slint";
+import { MarketState, Picture, LargeDialog, CartRow, CartDep } from "market.slint";
+
+component Fact inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 10px;
+    Text { width: 90px; text: root.label; color: Theme.muted; }
+    Text { horizontal-stretch: 1; text: root.value; wrap: word-wrap; }
+}
+
+component DepLine inherits HorizontalLayout {
+    in property <CartDep> dep;
+    in property <int> plugin;
+    spacing: 10px;
+    if !root.dep.choosable: VerticalLayout { alignment: center; Rectangle { width: 18px; } }
+    if root.dep.choosable: VerticalLayout {
+        alignment: center;
+        CheckBox {
+            checked: root.dep.chosen;
+            enabled: !MarketState.busy;
+            toggled => { MarketState.cart-optional(root.plugin, root.dep.key, self.checked); }
+        }
+    }
+    VerticalLayout { alignment: center; Picture { size: 32px; letter: root.dep.letter; picture: root.dep.picture; has-picture: root.dep.has-picture; } }
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        min-width: 60px;
+        Text { text: root.dep.title; font-weight: 700; overflow: elide; }
+        if root.dep.description != "": Text { text: root.dep.description; color: Theme.muted; font-size: 11px; overflow: elide; }
+    }
+    if root.dep.state != "": Text { text: root.dep.state; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+    if root.dep.page != "": VerticalLayout {
+        alignment: center;
+        Button { text: T.get("market.website"); icon: Icons.globe; small: true; clicked => { MarketState.open-page(root.dep.page); } }
+    }
+}
+
+component PluginPage inherits VerticalLayout {
+    in property <CartRow> plugin;
+    in property <int> index;
+    spacing: 12px;
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout { alignment: start; Picture { size: 64px; letter: root.plugin.letter; picture: root.plugin.picture; has-picture: root.plugin.has-picture; } }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text { text: root.plugin.title; font-size: 17px; font-weight: 700; wrap: word-wrap; }
+            if root.plugin.author != "": Text { text: root.plugin.author; color: Theme.muted; overflow: elide; }
+        }
+        if root.plugin.page != "": VerticalLayout {
+            alignment: center;
+            Button { text: T.format("details.page", ["site", root.plugin.site]); icon: Icons.globe; clicked => { MarketState.open-page(root.plugin.page); } }
+        }
+    }
+    if root.plugin.description != "": Text { text: root.plugin.description; wrap: word-wrap; }
+    VerticalLayout {
+        spacing: 5px;
+        Fact { label: T.get("plugins.col_version"); value: root.plugin.version; }
+        Fact { label: T.get("cart.published"); value: root.plugin.published; }
+        if root.plugin.size != "": Fact { label: T.get("cart.size"); value: root.plugin.size; }
+    }
+    if root.plugin.needs.length > 0: Text { text: T.get("cart.needs"); font-weight: 700; }
+    if root.plugin.needs.length > 0: VerticalLayout {
+        spacing: 8px;
+        for d in root.plugin.needs: DepLine { dep: d; plugin: root.index; }
+    }
+    Text { text: T.get("cart.optional"); font-weight: 700; }
+    if root.plugin.optional.length == 0: Text { text: T.get("cart.no_optional"); color: Theme.muted; }
+    if root.plugin.optional.length > 0: VerticalLayout {
+        spacing: 8px;
+        for d in root.plugin.optional: DepLine { dep: d; plugin: root.index; }
+    }
+}
+
+export component CartDialog inherits LargeDialog {
+    in property <string> instance;
+    callback close();
+    // back to finding plugins
+    callback find();
+    // The last one stays shown when plugins are taken out.
+    property <int> shown: min(MarketState.cart-selected, MarketState.cart.length - 1);
+    init => { MarketState.cart-look(); }
+
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: T.format("cart.title", ["name", root.instance]); font-size: 16px; font-weight: 700; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+        Button { text: T.get("cart.more"); icon: Icons.search; clicked => { root.find(); } }
+        Button { text: T.get("market.close"); clicked => { root.close(); } }
+    }
+    if MarketState.cart.length == 0: Rectangle {
+        vertical-stretch: 1;
+        Text { width: 100%; text: T.get("market.cart_empty"); color: Theme.muted; wrap: word-wrap; horizontal-alignment: center; }
+    }
+    if MarketState.cart.length > 0: HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: 12px;
+        HorizontalLayout {
+            width: 320px;
+            cv := ListView {
+                vertical-scrollbar-policy: always-off;
+                for c[i] in MarketState.cart: Rectangle {
+                    height: 58px;
+                    Rectangle {
+                        x: 0;
+                        width: parent.width - 4px;
+                        height: parent.height - 4px;
+                        border-radius: Theme.radius;
+                        border-width: 1px;
+                        border-color: i == root.shown ? Theme.selected-border : transparent;
+                        background: i == root.shown ? Theme.selected : ta.has-hover ? Theme.hover : transparent;
+                    }
+                    ta := TouchArea { mouse-cursor: pointer; clicked => { MarketState.cart-selected = i; } }
+                    HorizontalLayout {
+                        padding: 8px;
+                        padding-right: 12px;
+                        spacing: 10px;
+                        VerticalLayout { alignment: center; Picture { size: 36px; letter: c.letter; picture: c.picture; has-picture: c.has-picture; } }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            min-width: 40px;
+                            Text { text: c.title; font-weight: 700; overflow: elide; }
+                            Text { text: c.version + " · " + c.site; color: Theme.muted; font-size: 11px; overflow: elide; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Button { text: T.get("market.cart_remove"); icon: Icons.trash; small: true; enabled: !MarketState.busy; clicked => { MarketState.cart-remove(i); } }
+                        }
+                    }
+                }
+            }
+            SideScrollBar {
+                content-height: cv.content-height;
+                visible-height: cv.visible-height;
+                value <=> cv.content-y;
+            }
+        }
+        Rectangle { width: 1px; background: Theme.border; }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            pv := ScrollView {
+                horizontal-stretch: 1;
+                vertical-scrollbar-policy: always-off;
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: page.preferred-height;
+                page := PluginPage {
+                    x: 0;
+                    y: 0;
+                    width: pv.visible-width - 8px;
+                    plugin: MarketState.cart[root.shown];
+                    index: root.shown;
+                }
+            }
+            SideScrollBar {
+                content-height: pv.content-height;
+                visible-height: pv.visible-height;
+                value <=> pv.content-y;
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: MarketState.note != "" ? MarketState.note : T.get("market.cart_note");
+            color: MarketState.error ? Theme.error : Theme.muted;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if MarketState.cart.length > 0: Button { text: T.get("market.cart_clear"); enabled: !MarketState.busy; clicked => { MarketState.cart-clear(); } }
+        if MarketState.cart.length > 0: Button {
+            text: T.get("market.review");
+            primary: true;
+            enabled: !MarketState.busy;
+            clicked => {
+                MarketState.back = "cart";
+                MarketState.review();
+            }
+        }
+    }
+}

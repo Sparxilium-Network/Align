@@ -4,7 +4,7 @@ use serde_json::Value;
 use slint::{ComponentHandle, Model, SharedString, Weak};
 
 use crate::{
-    AppWindow, CartRow, InstRow, MarketRow, MarketState, PlanRow, ReplaceRow, SettingsState,
+    AppWindow, InstRow, MarketRow, MarketState, PlanRow, ReplaceRow, SettingsState,
     SnapState, SourceRow, UploadState,
     market::{api::{Confidence, Project}, plan::Plan},
     model,
@@ -12,7 +12,7 @@ use crate::{
     pending::Changes,
     state::State,
     text::{highlight, i18n::{self, tr, trf}},
-    ui::{settings_ui, view},
+    ui::{cart::Cart, settings_ui, view},
 };
 
 /// One part of the window's content, taken from the state; applied on the UI thread, where
@@ -224,6 +224,7 @@ fn market(st: &mut State) -> Part {
         format!("{name} {version}")
     });
     let show_plan = std::mem::take(&mut st.market.show_plan);
+    let cart_view = Cart::of(st);
     let m = &st.market;
     let cart = st.selected.as_ref().and_then(|k| m.carts.get(k)).map(Vec::as_slice).unwrap_or_default();
     let in_cart = |p: &Project| cart.iter().find(|c| c.release.provider_id == p.provider_id && c.release.project_id == p.id);
@@ -232,17 +233,6 @@ fn market(st: &mut State) -> Part {
     let releases = m.open.as_ref().map(|(_, r)| r.as_slice()).unwrap_or_default();
     let picked = m.open.as_ref().and_then(|(i, _)| in_cart(m.rows.get(*i)?));
     let cart_version = picked.and_then(|c| releases.iter().position(|r| r.id == c.release.id)).map_or(-1, |i| i as i32);
-    let cart_rows: Vec<CartRow> = cart
-        .iter()
-        .map(|c| {
-            let site = crate::market::site(&c.release.provider_id).map_or("", |s| s.name());
-            let optional = c.optional.then(|| tr("market.with_optional"));
-            CartRow {
-                title: c.title.as_str().into(),
-                note: [c.release.version.as_str(), site].into_iter().chain(optional).collect::<Vec<_>>().join(" · ").into(),
-            }
-        })
-        .collect();
     let versions: Vec<String> = releases
         .iter()
         .map(|r| {
@@ -296,7 +286,7 @@ fn market(st: &mut State) -> Part {
         g.set_selected(selected);
         g.set_cart_version(cart_version);
         g.set_twin(twin.into());
-        g.set_cart(model(cart_rows));
+        g.set_cart(model(cart_view.rows()));
         g.set_note(note.into());
         g.set_error(error);
         g.set_page(page);
@@ -343,7 +333,7 @@ fn plan_rows(p: &Plan) -> Vec<PlanRow> {
 
 fn plan_notes(p: &Plan) -> Vec<String> {
     let manual = p.manual.iter().map(|m| {
-        let key = if m.unfit { "market.manual_unfit" } else if m.required { "market.manual_required" } else { "market.manual_optional" };
+        let key = if m.unfit { "market.manual_unfit" } else { "market.manual_required" };
         trf(key, &[("plugin", &m.name), ("url", &m.url)])
     });
     let kept = (!p.kept.is_empty()).then(|| trf("market.kept", &[("plugins", &p.kept.join(", "))]));

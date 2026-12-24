@@ -154,13 +154,15 @@ fn search(st: &mut State, ev: &Events, key: String, site: String, query: String,
     });
 }
 
-/// Look up the projects of the installed plugins whose origin is known, each one once.
+/// Look up the projects of the installed plugins whose origin is known, and of what the plugins
+/// in the cart need or work with, each one once.
 pub fn load_projects(st: &mut State, ev: &Events) {
     let m = &mut st.market;
     let mut wanted = Vec::new();
-    for p in st.plugins.list["installed"].as_array().into_iter().flatten() {
-        let Some(l) = p["sha512"].as_str().and_then(|s| m.links.get(s)) else { continue };
-        let id = (l.provider.clone(), l.project.clone());
+    let installed = st.plugins.list["installed"].as_array().into_iter().flatten();
+    let origins = installed.filter_map(|p| m.links.get(p["sha512"].as_str()?)).map(|l| (l.provider.clone(), l.project.clone()));
+    let cart = st.selected.as_ref().and_then(|k| m.carts.get(k)).into_iter().flatten().flat_map(Choice::projects);
+    for id in origins.chain(cart).collect::<Vec<_>>() {
         if !m.projects.contains_key(&id) {
             m.projects.insert(id.clone(), None);
             wanted.push(id);
@@ -250,7 +252,7 @@ fn review_updates(st: &mut State, ev: &Events, key: String, sha512: &str) {
         .iter()
         .filter(|p| sha512.is_empty() || p.sha512 == sha512)
         .filter_map(|p| Some((p, m.updates.get(&p.sha512)?)))
-        .map(|(p, r)| Choice { release: r.clone(), title: p.name.clone(), optional: false, target: target.with_tests(p.tests) })
+        .map(|(p, r)| Choice { release: r.clone(), title: p.name.clone(), optional: vec![], target: target.with_tests(p.tests) })
         .collect();
     if picked.is_empty() {
         return;
@@ -510,6 +512,7 @@ pub fn event(st: &mut State, tx: &Events, ev: MarketEvent) {
         MarketEvent::Project(id, found) => {
             let icon = found.as_ref().and_then(|p| p.icon.clone());
             st.market.projects.insert(id, found);
+            st.market.dirty = true;
             load_images(st, tx, icon.into_iter().collect());
         }
         MarketEvent::Image(url, p) => {

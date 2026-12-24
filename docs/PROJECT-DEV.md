@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-24 | Base commit: `ad23b5c`
+> Last modified: 2026-12-24 | Base commit: `e6150ae`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -57,7 +57,9 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
   is kept in `plugin-tests.json` next to the settings. A check names the plugins that have only
   test versions. Dependencies always take a normal release when there is one.
 - **The plugin cart.** Versions picked for an instance are planned and installed in one go. Each
-  instance has its own cart, kept in memory until the GUI closes. Picked plugins share
+  instance has its own cart, kept in memory until the GUI closes. The cart is a dialog of its own:
+  it shows each plugin's description and page, what it needs, and its optional dependencies, which
+  are installed only when ticked. Picked plugins share
   dependencies, and a picked version wins over the newest one. A plugin that cannot be planned is
   left out and named in the review; a required dependency without a version for this server is
   listed there and needs a confirmation; what was installed leaves the cart, the rest stays. Adding a
@@ -106,7 +108,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `src/msg.rs`, `src/state.rs` | Commands and events between window and worker; the worker's state, one part per tab |
 | `src/worker/` | The worker loop and polling (`mod.rs`; every source is read in the background, so none waits for another); commands and their results, one file per tab or dialog |
 | `src/market/` | Modrinth and Hangar clients, install plans with dependencies, checked downloads, pictures, export. Blocking; taken over from Smart Plugin Assistant |
-| `src/ui/{callbacks,push}.rs` | What the buttons and fields of each tab do; copies the state into the window |
+| `src/ui/{callbacks,push,cart}.rs` | What the buttons and fields of each tab do; copies the state into the window; the rows of the cart |
 | `src/ui/{view,settings_ui,window}.rs` | Agent data to window rows; the settings page; moving, resizing and closing the frameless window |
 | `src/text/i18n.rs` | Texts from `locales/*.json` (same keys in both) |
 | `src/text/{highlight,ansi}.rs` | Colors of the config editor and of the console |
@@ -117,7 +119,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `ui/theme.slint`, `ui/types.slint` | Colors, radii and sizes of both skins, dark and light, and other globals; rows the window gets from Rust |
 | `ui/{instance_list,instance_header,settings}.slint` | The list on the left; name, state and buttons of the selected instance; the settings page |
 | `ui/tabs/` | One file per tab of the selected instance |
-| `ui/dialogs/` | One file per dialog; `market.slint` has finding plugins, the cart, the install review and the export |
+| `ui/dialogs/` | One file per dialog; `market.slint` has finding plugins, the install review and the export; `cart.slint` the cart |
 | `ui/controls/` | Buttons, fields, dropdowns, tabs (`widgets.slint`), line icons, title bar, scroll bar, log, config editor, resize grips |
 | `assets/` | Icon and font, see [gui/assets/README.md](../gui/assets/README.md) |
 
