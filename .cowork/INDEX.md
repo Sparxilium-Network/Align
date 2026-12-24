@@ -11,7 +11,7 @@
 | `decisions/gui-settings-files.md` | GUI 設定檔損壞或讀不到時的處理 | gui, settings, config, corrupt, encoding |
 | `decisions/gui-structure.md` | GUI 程式依職責與分頁拆檔、狀態分組、畫面更新順序與驗證結果；兩邊的模組資料夾 | gui, agent, module, folder, structure, state, worker, refactor |
 | `decisions/app-icon.md` | 改用字母 A 圖示的理由、向量原稿與小尺寸處理 | icon, logo, svg, ico |
-| `decisions/plugin-market.md` | 插件從 Modrinth 與 Hangar 安裝更新的做法、購物車、手動上傳多個 jar、圖片與詳細資料、來源紀錄、啟用停用、匯出 | plugin, cart, upload, modrinth, hangar, sha512, disable, export |
+| `decisions/plugin-market.md` | 插件從 Modrinth 與 Hangar 安裝更新的做法、測試版與其他 Minecraft 版本、購物車、手動上傳多個 jar、圖片與詳細資料、來源紀錄、啟用停用、匯出 | plugin, cart, upload, modrinth, hangar, sha512, disable, export, beta, version |
 | `decisions/plugin-snapshots.md` | 插件快照的內容範圍、存放位置與還原規則 | plugin, snapshot, restore, backup, config |
 | `decisions/pending-changes.md` | 判斷與標示重新啟動後才生效的變更 | pending, restart, plugin, properties, highlight |
 | `decisions/ssh-connection-limits.md` | 已登入與尚未登入的 SSH 連線分開限制、登入期限 | ssh, connection, limit, login, timeout |

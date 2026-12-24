@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-24 | Base commit: `61091b7`
+> Last modified: 2026-12-24 | Base commit: `2f57dac`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -81,8 +81,10 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
   current state before it changes anything. It replaces the jars and config files in the snapshot;
   other plugins and files stay as they are.
 - **Import by rename.** `align-import.sh` runs on the host as root, checks the server is not
-  running, and renames the folder into `/srv/align/instances/<name>` with `rename(2)` (so it
-  fails with EXDEV instead of copying across filesystems). Then it runs
+  running, finds the server jar, and renames the folder into `/srv/align/instances/<name>` with `rename(2)` (so it
+  fails with EXDEV instead of copying across filesystems). The container cannot see the folder
+  before the move, so the script sends each jar to `align-agent server-jar` on standard input;
+  with several server jars it asks which one to use. Then it runs
   `align-agent adopt <name>` in the container, which writes `meta/<name>.json`. The running
   agent picks up new meta files whenever it lists instances.
 
@@ -90,7 +92,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 
 | Module | Role |
 |---|---|
-| `main.rs` | `serve`, `adopt`, `fingerprint` subcommands; shutdown stops every server |
+| `main.rs` | `serve`, `adopt`, `server-jar`, `fingerprint` subcommands; shutdown stops every server |
 | `config.rs` | `ALIGN_*` settings and the data folder layout |
 | `instance/mod.rs` | Instance registry, create/adopt/update/delete, start/stop, console |
 | `instance/process.rs` | Child process, output capture, ready and exit detection |

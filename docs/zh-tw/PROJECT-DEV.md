@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-24 ｜ 基於 commit：`61091b7`
+> 最後修改：2026-12-24 ｜ 基於 commit：`2f57dac`
 
 [English](../PROJECT-DEV.md)
 
@@ -68,6 +68,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 - **插件快照。** 每份快照是 `backups/<實例>/snapshots/` 裡的一個 ZIP，含全部或選定插件的 jar 與文字設定檔，不含資料庫等二進位檔。還原時伺服器必須已停止：先全部解開並檢查，再為目前的狀態建立快照，最後才替換。只換掉快照裡有的 jar 與設定檔，其他插件和檔案維持原樣。
 - **以 rename 匯入。**
   - `align-import.sh` 以 root 在主機上執行，先確認伺服器沒在跑，再用 `rename(2)` 把資料夾搬到 `/srv/align/instances/<name>`。跨檔案系統時會以 EXDEV 失敗，不會偷偷改成複製。
+  - 搬移前先決定伺服器 jar。容器這時看不到該資料夾，所以腳本把每個 jar 從標準輸入傳給 `align-agent server-jar` 判斷；有多個伺服器 jar 時詢問要用哪個。
   - 接著在容器內執行 `align-agent adopt <name>`，寫入 `meta/<name>.json`。
   - 執行中的 agent 每次列出實例時，都會讀到新的 meta 檔。
 
@@ -75,7 +76,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 
 | 模組 | 職責 |
 |---|---|
-| `main.rs` | `serve`、`adopt`、`fingerprint` 子指令；結束時停止所有伺服器 |
+| `main.rs` | `serve`、`adopt`、`server-jar`、`fingerprint` 子指令；結束時停止所有伺服器 |
 | `config.rs` | `ALIGN_*` 設定與資料資料夾結構 |
 | `instance/mod.rs` | 實例登記、建立、匯入、修改、刪除、開關機、主控台 |
 | `instance/process.rs` | 子行程、輸出擷取、開機完成與結束偵測 |
