@@ -88,6 +88,11 @@ impl TargetEnvironment {
         Ok(())
     }
 
+    /// The same server, with or without beta and alpha versions.
+    pub fn with_tests(&self, on: bool) -> Self {
+        Self { allow_prereleases: on, ..self.clone() }
+    }
+
     /// A proxy plugin does not depend on a Minecraft version.
     pub fn is_proxy(&self) -> bool {
         self.loader == "velocity"

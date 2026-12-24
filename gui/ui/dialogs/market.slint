@@ -90,6 +90,8 @@ export global MarketState {
     // details of the installed file with this SHA-512 are being shown
     callback details(string);
     callback set-enabled(string, bool);
+    // SHA-512 of the installed file: whether its updates may be beta or alpha versions
+    callback set-tests(string, bool);
     // "zip" | "script"
     callback export(string);
 }

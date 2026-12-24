@@ -243,7 +243,13 @@ fn market(st: &mut State) -> Part {
             }
         })
         .collect();
-    let versions: Vec<String> = releases.iter().map(|r| format!("{} · {}", r.version, view::fmt_date(r.published_at))).collect();
+    let versions: Vec<String> = releases
+        .iter()
+        .map(|r| {
+            let parts = [r.version.clone(), view::fmt_date(r.published_at), crate::worker::market::channel(r.channel).into()];
+            parts.into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" · ")
+        })
+        .collect();
     let notes: Vec<String> = releases
         .iter()
         .map(|r| {
@@ -313,6 +319,10 @@ fn plan_rows(p: &Plan) -> Vec<PlanRow> {
             let mut note = Vec::new();
             if i.dependency {
                 note.push(tr("market.dependency"));
+            }
+            let channel = crate::worker::market::channel(i.release.channel);
+            if !channel.is_empty() {
+                note.push(channel);
             }
             if warn {
                 note.push(tr("market.unverified"));

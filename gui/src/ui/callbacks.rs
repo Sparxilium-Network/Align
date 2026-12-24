@@ -205,6 +205,7 @@ fn market(ui: &AppWindow, tx: &Cmds) {
     send!(on_review_updates, |_ui, key, sha512| MarketCmd::ReviewUpdates(key, sha512.into()));
     send!(on_identify, |_ui, key| MarketCmd::Identify(key));
     send!(on_set_enabled, |_ui, key, plugin, on| MarketCmd::SetEnabled(key, plugin.into(), on));
+    send!(on_set_tests, |_ui, key, sha512, on| MarketCmd::SetTests(key, sha512.into(), on));
     send!(on_details, |_ui, _key, sha512| MarketCmd::Details(sha512.into()));
     let w = ui.as_weak();
     g.on_open_page(move |url| {

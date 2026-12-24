@@ -1,5 +1,5 @@
 // Details of an installed plugin: what its jar and its site say about it.
-import { Button, DialogFrame } from "../controls/widgets.slint";
+import { Button, CheckBox, DialogFrame } from "../controls/widgets.slint";
 import { Icons } from "../controls/icons.slint";
 import { Theme, T } from "../theme.slint";
 import { MarketState, Picture } from "market.slint";
@@ -15,6 +15,8 @@ export struct PluginRow {
     origin: string,
     update: string,
     sha512: string,
+    // updates may be beta or alpha versions
+    tests: bool,
     // name on the site, else the plugin's own
     title: string,
     // shown until the picture is there, or when there is none
@@ -79,6 +81,12 @@ export component PluginDialog inherits DialogFrame {
         if plugin.soft-depends != "": Line { label: T.get("details.soft_depends"); value: plugin.soft-depends; }
         if plugin.website != "": Line { label: T.get("market.website"); value: plugin.website; }
         if plugin.backups > 0: Line { label: T.get("details.backups"); value: plugin.backups; }
+    }
+    if plugin.origin != "": CheckBox {
+        text: T.get("details.tests");
+        checked: plugin.tests;
+        enabled: !root.busy;
+        toggled => { MarketState.set-tests(plugin.sha512, self.checked); }
     }
     HorizontalLayout {
         spacing: 8px;

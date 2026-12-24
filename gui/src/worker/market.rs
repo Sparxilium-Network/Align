@@ -1,12 +1,12 @@
 //! Plugins from Modrinth and Hangar: finding, installing, updating, exporting. The sites are read
 //! and files fetched on this computer; the jars reach the agent like an uploaded plugin.
 
-use std::{collections::HashMap, path::PathBuf};
+use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
 use crate::{
-    market::{self, Installed, Origins, Updates, api::{ApiResult, Project, Release, SearchRequest, TargetEnvironment}, download, export, images, links::Link, plan::{self, Choice, Item, Plan}},
+    market::{self, Installed, Origins, Updates, api::{ApiResult, Channel, Project, Release, SearchRequest, TargetEnvironment}, download, export, images, links::Link, plan::{self, Choice, Item, Plan}},
     msg::{Cmd, Event, Events, split_key},
     ssh::Handle,
     state::State,
@@ -36,6 +36,8 @@ pub enum MarketCmd {
     Identify(String),
     /// instance, plugin, on
     SetEnabled(String, String, bool),
+    /// The installed file's SHA-512: updates of its project may be beta or alpha versions.
+    SetTests(String, String, bool),
     /// Ask again for the project of the installed file with this SHA-512 if the site did not answer.
     Details(String),
     /// instance, script instead of a ZIP, destination
@@ -66,11 +68,12 @@ pub fn command(st: &mut State, ev: &Events, cmd: MarketCmd) {
         MarketCmd::Search(key, site, query, page, tests) => search(st, ev, key, site, query, page, tests),
         MarketCmd::Open(i) => open(st, ev, i),
         MarketCmd::Cart(c) => cart::command(st, ev, c),
-        MarketCmd::CheckUpdates(key) => check_updates(st, ev, key),
+        MarketCmd::CheckUpdates(key) => check_updates(st, ev, key, ""),
         MarketCmd::ReviewUpdates(key, sha512) => review_updates(st, ev, key, &sha512),
         MarketCmd::Apply => apply(st, ev),
         MarketCmd::Identify(key) => identify(st, ev, key),
         MarketCmd::SetEnabled(key, plugin, on) => set_enabled(st, ev, key, plugin, on),
+        MarketCmd::SetTests(key, sha512, on) => set_tests(st, ev, key, &sha512, on),
         MarketCmd::Details(sha512) => {
             if let Some(l) = st.market.links.get(&sha512) {
                 let id = (l.provider.clone(), l.project.clone());
@@ -208,14 +211,28 @@ fn open(st: &mut State, ev: &Events, i: usize) {
     spawn(ev, move || MarketEvent::Releases(seq, i, market::site(&p.provider_id).and_then(|s| s.releases(&p.id, &target))));
 }
 
-fn check_updates(st: &mut State, ev: &Events, key: String) {
+/// Remember the choice and look for updates of that plugin again.
+fn set_tests(st: &mut State, ev: &Events, key: String, sha512: &str, on: bool) {
+    let Some(link) = st.market.links.get(sha512).cloned() else { return };
+    if let Err(e) = st.market.links.set_tests(&link, on) {
+        return st.message = trf("plugins.failed", &[("error", &format!("{e:#}"))]);
+    }
+    check_updates(st, ev, key, sha512);
+}
+
+/// `sha512`: only that installed file, or all when empty.
+fn check_updates(st: &mut State, ev: &Events, key: String, sha512: &str) {
     let ready = target(st, &key, false).and_then(|t| Ok((t, installed(st)?)));
-    let (target, list) = match ready {
+    let (target, mut list) = match ready {
         Ok(x) => x,
         Err(e) => return st.message = e,
     };
+    list.retain(|p| sha512.is_empty() || p.sha512 == sha512);
     if list.iter().all(|p| p.link.is_none()) {
         return st.message = tr("market.nothing_linked").into();
+    }
+    for p in &list {
+        st.market.updates.remove(&p.sha512);
     }
     st.market.busy = true;
     st.message = tr("market.checking").into();
@@ -233,7 +250,7 @@ fn review_updates(st: &mut State, ev: &Events, key: String, sha512: &str) {
         .iter()
         .filter(|p| sha512.is_empty() || p.sha512 == sha512)
         .filter_map(|p| Some((p, m.updates.get(&p.sha512)?)))
-        .map(|(p, r)| Choice { release: r.clone(), title: p.name.clone(), optional: false, target: target.clone() })
+        .map(|(p, r)| Choice { release: r.clone(), title: p.name.clone(), optional: false, target: target.with_tests(p.tests) })
         .collect();
     if picked.is_empty() {
         return;
@@ -505,8 +522,12 @@ pub fn event(st: &mut State, tx: &Events, ev: MarketEvent) {
                 return;
             }
             st.message = trf("market.checked", &[("found", &u.found.len()), ("count", &u.checked)]);
+            if !u.only_tests.is_empty() {
+                st.message.push(' ');
+                st.message.push_str(&trf("market.only_tests", &[("plugins", &u.only_tests.join(", "))]));
+            }
             add_failures(&mut st.message, &u.failed);
-            st.market.updates = HashMap::from_iter(u.found);
+            st.market.updates.extend(u.found);
         }
         MarketEvent::Identified(key, (found, unknown, failed)) => {
             st.market.busy = false;
@@ -542,6 +563,16 @@ fn remember(st: &mut State, links: Vec<(String, Link)>) {
     }
 }
 
+/// "Beta" or "Alpha"; nothing for a normal release.
+pub fn channel(c: Channel) -> &'static str {
+    match c {
+        Channel::Release => "",
+        Channel::Beta => "Beta",
+        Channel::Alpha => "Alpha",
+        Channel::Unknown => tr("market.channel_unknown"),
+    }
+}
+
 /// The agent's plugin list with what this computer knows about each jar: `origin`, `update`
 /// and, from its site, `title`, `summary`, `author`, `page` and `icon`.
 pub fn annotated(st: &State) -> Value {
@@ -549,6 +580,7 @@ pub fn annotated(st: &State) -> Value {
     for p in v["installed"].as_array_mut().into_iter().flatten() {
         let sha512 = p["sha512"].as_str().unwrap_or("").to_string();
         if let Some(l) = st.market.links.get(&sha512) {
+            p["tests"] = json!(st.market.links.tests(l));
             p["origin"] = json!(market::site(&l.provider).map_or(l.provider.as_str(), |s| s.name()));
             if let Some(Some(x)) = st.market.projects.get(&(l.provider.clone(), l.project.clone())) {
                 p["title"] = json!(x.title);
@@ -559,7 +591,7 @@ pub fn annotated(st: &State) -> Value {
             }
         }
         if let Some(r) = st.market.updates.get(&sha512) {
-            p["update"] = json!(r.version);
+            p["update"] = json!([r.version.as_str(), channel(r.channel)].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join(" · "));
         }
     }
     v

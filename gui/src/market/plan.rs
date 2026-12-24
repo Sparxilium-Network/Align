@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::{
     Installed,
-    api::{ApiError, ApiResult, Confidence, PluginProvider, Release, TargetEnvironment, invalid},
+    api::{ApiError, ApiResult, Channel, Confidence, PluginProvider, Release, TargetEnvironment, invalid},
 };
 
 const MAX_DEPTH: usize = 32;
@@ -142,8 +142,10 @@ impl<'a> Planner<'a> {
                     let known = self.chosen.get(&(release.provider_id.clone(), p.clone()));
                     match known.or(self.picked(&release.provider_id, p).map(|c| &c.release)) {
                         Some(r) => Ok(r.clone()),
-                        None => site.releases(p, &by.target).and_then(|l| {
-                            l.into_iter().next().ok_or_else(|| ApiError::Invalid("no version for this server".into()))
+                        // Allowing test versions of a plugin is no wish for those of its dependencies.
+                        None => site.releases(p, &by.target).and_then(|mut l| {
+                            let i = l.iter().position(|r| r.channel == Channel::Release).unwrap_or(0);
+                            (i < l.len()).then(|| l.swap_remove(i)).ok_or_else(|| ApiError::Invalid("no version for this server".into()))
                         }),
                     }
                 }
@@ -238,7 +240,7 @@ pub mod tests {
         }
     }
 
-    struct Fake(Vec<Release>);
+    pub struct Fake(pub Vec<Release>);
     impl PluginProvider for Fake {
         fn id(&self) -> &'static str {
             "test"
@@ -252,8 +254,8 @@ pub mod tests {
         fn project(&self, id: &str) -> ApiResult<Project> {
             Ok(Project { provider_id: "test".into(), id: id.into(), title: id.to_uppercase(), author: String::new(), description: String::new(), page: format!("https://x/{id}"), icon: None })
         }
-        fn releases(&self, id: &str, _: &TargetEnvironment) -> ApiResult<Vec<Release>> {
-            Ok(self.0.iter().filter(|r| r.project_id == id).cloned().collect())
+        fn releases(&self, id: &str, t: &TargetEnvironment) -> ApiResult<Vec<Release>> {
+            Ok(self.0.iter().filter(|r| r.project_id == id && r.matches(t)).cloned().collect())
         }
         fn resolve(&self, _: &Url) -> Option<ProjectReference> {
             None
@@ -265,7 +267,7 @@ pub mod tests {
         r
     }
 
-    fn there(name: &str, linked: Option<&str>) -> Installed {
+    pub fn there(name: &str, linked: Option<&str>) -> Installed {
         Installed {
             name: name.into(),
             file: format!("{name}.jar"),
@@ -273,6 +275,7 @@ pub mod tests {
             size: 1,
             sha512: name.into(),
             disabled: false,
+            tests: false,
             link: linked.map(|r| Link { provider: "test".into(), project: name.to_lowercase(), release: r.into(), version: r.into(), published_at: r.parse().unwrap() }),
         }
     }
@@ -366,6 +369,17 @@ pub mod tests {
         // Picked from another site under the same title: not taken twice.
         let other = Choice { title: "B".into(), ..pick(Release { provider_id: "other".into(), project_id: "bee".into(), ..release("bee", "9") }) };
         assert_eq!(files(&several(&site, &[needs_b("a"), other], &[])), ["bee-9.jar", "a-1.jar"]);
+    }
+
+    #[test]
+    fn dependencies_prefer_releases() {
+        let beta = |id: &str| Release { channel: Channel::Beta, ..release("b", id) };
+        let a = needs(release("a", "1"), "b", true, false);
+        let mut a = pick(a);
+        a.target = a.target.with_tests(true);
+        let p = |list: Vec<Release>| files(&several(&Fake(list), &[a.clone()], &[])).join(" ");
+        assert_eq!(p(vec![beta("9"), release("b", "5")]), "b-5.jar a-1.jar");
+        assert_eq!(p(vec![beta("9"), beta("8")]), "b-9.jar a-1.jar");
     }
 
     #[test]

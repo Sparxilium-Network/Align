@@ -41,6 +41,8 @@ pub struct Installed {
     pub disabled: bool,
     /// Where it came from, when known for exactly this file.
     pub link: Option<Link>,
+    /// Updates may be beta or alpha versions.
+    pub tests: bool,
 }
 
 /// The installed plugins with their origin. Agents before this feature send no checksum;
@@ -53,13 +55,15 @@ pub fn installed(list: &Value, links: &links::Links) -> Vec<Installed> {
         .flatten()
         .map(|p| {
             let sha512 = text(p, "sha512");
+            let link = links.get(&sha512).cloned();
             Installed {
                 name: text(p, "name"),
                 file: text(p, "file"),
                 version: text(p, "version"),
                 size: p["size"].as_u64().unwrap_or(0),
                 disabled: p["disabled"].as_bool().unwrap_or(false),
-                link: links.get(&sha512).cloned(),
+                tests: link.as_ref().is_some_and(|l| links.tests(l)),
+                link,
                 sha512,
             }
         })
@@ -117,18 +121,32 @@ pub fn parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Ve
 #[derive(Debug, Default)]
 pub struct Updates {
     pub found: Vec<(String, Release)>,
+    /// Plugins that have only beta or alpha versions, which they may not take.
+    pub only_tests: Vec<String>,
     pub checked: usize,
     pub failed: Vec<(String, String)>,
 }
 
 /// Compares release ids and publication times, never version texts.
 pub fn check_updates(plugins: &[Installed], target: &TargetEnvironment) -> Updates {
+    updates_with(&|id| site(id).map(|s| s.as_ref()), plugins, target)
+}
+
+fn updates_with(sites: &(dyn Fn(&str) -> ApiResult<&'static dyn PluginProvider> + Sync), plugins: &[Installed], target: &TargetEnvironment) -> Updates {
     let linked: Vec<(&Installed, &Link)> = plugins.iter().filter_map(|p| Some((p, p.link.as_ref()?))).collect();
-    let results = parallel(&linked, |(_, l)| site(&l.provider).and_then(|s| s.releases(&l.project, target)));
+    let results = parallel(&linked, |(p, l)| {
+        let site = sites(&l.provider)?;
+        let list = site.releases(&l.project, &target.with_tests(p.tests))?;
+        let only_tests = list.is_empty() && !p.tests && !site.releases(&l.project, &target.with_tests(true))?.is_empty();
+        Ok::<_, api::ApiError>((list, only_tests))
+    });
     let mut out = Updates { checked: linked.len(), ..Default::default() };
     for ((p, link), r) in linked.into_iter().zip(results) {
         match r {
-            Ok(list) => {
+            Ok((list, only_tests)) => {
+                if only_tests {
+                    out.only_tests.push(p.name.clone());
+                }
                 if let Some(new) = list.into_iter().next().filter(|n| n.id != link.release && n.published_at > link.published_at) {
                     out.found.push((p.sha512.clone(), new));
                 }
@@ -192,6 +210,28 @@ mod tests {
         assert_eq!((list[0].link.as_ref(), list[0].size), (Some(&link), 3));
         assert!(list[1].disabled && list[1].link.is_none());
         assert!(list[2].sha512.is_empty() && list[2].link.is_none());
+    }
+
+    #[test]
+    fn test_versions_are_offered_only_where_allowed() {
+        use plan::tests::{Fake, release, there};
+        let beta = |project: &str, id: &str| Release { channel: api::Channel::Beta, ..release(project, id) };
+        // "both" has a newer beta and an older release, "pre" only betas.
+        let site: &'static Fake = Box::leak(Box::new(Fake(vec![beta("both", "9"), release("both", "5"), beta("pre", "9")])));
+        let target = TargetEnvironment::new("paper", "1.21.4", vec![], false).unwrap();
+        let check = |tests: bool| {
+            let list = ["both", "pre"].map(|n| Installed { tests, ..there(n, Some("1")) });
+            let u = updates_with(&|_| Ok(site as &dyn PluginProvider), &list, &target);
+            (u.found.iter().map(|(_, r)| r.file_name.clone()).collect::<Vec<_>>().join(" "), u.only_tests.join(" "), u.failed.len())
+        };
+        assert_eq!(check(false), ("both-5.jar".into(), "pre".into(), 0));
+        assert_eq!(check(true), ("both-9.jar pre-9.jar".into(), String::new(), 0));
+        let link = |project: &str| there(project, Some("1")).link.unwrap();
+        let mut links = links::Links::default();
+        links.set_tests(&link("pre"), true).unwrap();
+        assert!(links.tests(&link("pre")) && !links.tests(&link("both")));
+        links.set_tests(&link("pre"), false).unwrap();
+        assert!(!links.tests(&link("pre")));
     }
 
     #[test]

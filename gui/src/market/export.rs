@@ -79,7 +79,7 @@ download() {
 /// The script and the files it can only name (unknown origin, or no direct download).
 pub fn script(name: &str, plugins: &[Installed], target: &TargetEnvironment) -> (String, Vec<String>) {
     // Any channel: the installed version is wanted again, whatever it was.
-    let any = TargetEnvironment { allow_prereleases: true, ..target.clone() };
+    let any = target.with_tests(true);
     let urls = super::parallel(plugins, |p| {
         let l = p.link.as_ref()?;
         let url = site(&l.provider).and_then(|s| s.release(Some(&l.project), &l.release, &any)).ok()?.download?;
@@ -116,7 +116,7 @@ mod tests {
     use super::*;
 
     fn plugin(file: &str) -> Installed {
-        Installed { name: "A".into(), file: file.into(), version: "1".into(), size: 1, sha512: "ab".into(), disabled: false, link: None }
+        Installed { name: "A".into(), file: file.into(), version: "1".into(), size: 1, sha512: "ab".into(), disabled: false, tests: false, link: None }
     }
 
     #[test]

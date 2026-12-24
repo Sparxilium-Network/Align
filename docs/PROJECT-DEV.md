@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-24 | Base commit: `005d760`
+> Last modified: 2026-12-24 | Base commit: `c5a3dbc`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -52,6 +52,10 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
   before the first one is deployed. Where a jar came from is kept on the GUI's computer in
   `plugin-sources.json` next to the settings, by the file's SHA-512. Identifying a plugin sends
   only that checksum to Modrinth.
+- **Test versions.** Updates are normal releases only, unless the user allows beta and alpha versions
+  for a project in the plugin's details. The choice applies to that project on every instance and
+  is kept in `plugin-tests.json` next to the settings. A check names the plugins that have only
+  test versions. Dependencies always take a normal release when there is one.
 - **The plugin cart.** Versions picked for an instance are planned and installed in one go. Each
   instance has its own cart, kept in memory until the GUI closes. Picked plugins share
   dependencies, and a picked version wins over the newest one. A plugin that cannot be planned is

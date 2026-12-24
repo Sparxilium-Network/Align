@@ -190,6 +190,7 @@ pub fn plugin_rows(v: &Value) -> Vec<PluginRow> {
                 origin: p["origin"].as_str().unwrap_or("").into(),
                 update: p["update"].as_str().unwrap_or("").into(),
                 sha512: p["sha512"].as_str().unwrap_or("").into(),
+                tests: p["tests"].as_bool().unwrap_or(false),
             }
         })
         .collect()
