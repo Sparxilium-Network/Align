@@ -244,6 +244,35 @@ pub struct RollbackArg {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct SnapshotCreateArg {
+    pub name: String,
+    /// Plugin names as in plugin.yml. Omit for every plugin and all config files in plugins/.
+    pub plugins: Option<Vec<String>>,
+    /// Note to recognize the snapshot by, at most 80 characters.
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SnapshotRestoreArg {
+    pub name: String,
+    /// Snapshot id from plugin_snapshot_list.
+    pub id: String,
+    /// Restore only these plugins of the snapshot. Omit for all of it.
+    pub plugins: Option<Vec<String>>,
+    /// Must be true.
+    pub confirm: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SnapshotDeleteArg {
+    pub name: String,
+    /// Snapshot id from plugin_snapshot_list.
+    pub id: String,
+    /// Must be true. The snapshot is deleted permanently.
+    pub confirm: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct FileListArg {
     pub name: String,
     /// Folder relative to the instance root. Default: root.
@@ -859,6 +888,63 @@ impl AlignRpc {
             json!({"path": a.path, "bytes": a.content.len()}),
             async |inst| self.mgr.file_write(&inst, &a.path, &a.content),
         )
+        .await
+    }
+
+    #[tool(description = "Snapshots of an instance's plugins, newest first: plugins, versions, number of config files, size. `before` marks one taken automatically before a restore.")]
+    async fn plugin_snapshot_list(
+        &self,
+        Extension(parts): Extension<Parts>,
+        Parameters(a): Parameters<NameArg>,
+    ) -> Result<String, String> {
+        self.run(&parts, "plugin_snapshot_list", Some(&a.name), json!({}), async |_| {
+            let inst = self.mgr.get(&a.name)?;
+            js(&tokio::task::block_in_place(|| self.mgr.snapshots(&inst.name)))
+        })
+        .await
+    }
+
+    #[tool(description = "Keep a copy of the jars and text config files of all or some plugins. Works while the instance runs. Databases and other binary data are not included.")]
+    async fn plugin_snapshot_create(
+        &self,
+        Extension(parts): Extension<Parts>,
+        Parameters(a): Parameters<SnapshotCreateArg>,
+    ) -> Result<String, String> {
+        self.run_locked(&parts, "plugin_snapshot_create", &a.name, json!({"plugins": a.plugins, "label": a.label}), async |inst| {
+            js(&tokio::task::block_in_place(|| {
+                self.mgr.snapshot_create(&inst, a.plugins.as_deref(), a.label.as_deref().unwrap_or(""))
+            })?)
+        })
+        .await
+    }
+
+    #[tool(description = "Put the plugins and config files of a snapshot back into a STOPPED instance. Installed jars of those plugins are replaced; plugins and config files that are not in the snapshot stay. The current state is kept as a new snapshot first. Requires confirm=true.")]
+    async fn plugin_snapshot_restore(
+        &self,
+        Extension(parts): Extension<Parts>,
+        Parameters(a): Parameters<SnapshotRestoreArg>,
+    ) -> Result<String, String> {
+        self.run_locked(&parts, "plugin_snapshot_restore", &a.name, json!({"id": a.id, "plugins": a.plugins}), async |inst| {
+            if !a.confirm {
+                anyhow::bail!("this overwrites plugins and config files; call again with confirm=true");
+            }
+            js(&tokio::task::block_in_place(|| self.mgr.snapshot_restore(&inst, &a.id, a.plugins.as_deref()))?)
+        })
+        .await
+    }
+
+    #[tool(description = "Permanently delete a plugin snapshot. Requires confirm=true.")]
+    async fn plugin_snapshot_delete(
+        &self,
+        Extension(parts): Extension<Parts>,
+        Parameters(a): Parameters<SnapshotDeleteArg>,
+    ) -> Result<String, String> {
+        self.run_locked(&parts, "plugin_snapshot_delete", &a.name, json!({"id": a.id}), async |inst| {
+            if !a.confirm {
+                anyhow::bail!("deletion is permanent; call again with confirm=true");
+            }
+            self.mgr.snapshot_delete(&inst.name, &a.id)
+        })
         .await
     }
 

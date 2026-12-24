@@ -4,7 +4,7 @@ use serde_json::Value;
 use slint::{Color, ModelRc, SharedString, VecModel};
 
 use crate::{
-    Chart, CoreJarRow, Fact, FileRow, InstRow, LogLine, PluginRow, PropRow,
+    Chart, CoreJarRow, Fact, FileRow, InstRow, LogLine, PluginRow, PropRow, SnapPick, SnapRow,
     state::Hist,
     text::i18n::{tr, trf},
 };
@@ -190,6 +190,52 @@ pub fn plugin_rows(v: &Value) -> Vec<PluginRow> {
                 origin: p["origin"].as_str().unwrap_or("").into(),
                 update: p["update"].as_str().unwrap_or("").into(),
                 sha512: p["sha512"].as_str().unwrap_or("").into(),
+            }
+        })
+        .collect()
+}
+
+/// The plugins of a snapshot, to choose which to restore.
+pub fn snapshot_picks(snap: &Value) -> Vec<SnapPick> {
+    snap["plugins"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| SnapPick {
+            name: p["name"].as_str().unwrap_or("").into(),
+            detail: trf("snap.pick", &[
+                ("version", &p["version"].as_str().unwrap_or(tr("plugins.no_version"))),
+                ("configs", &p["configs"].as_u64().unwrap_or(0)),
+            ])
+            .into(),
+            picked: false,
+        })
+        .collect()
+}
+
+/// Rows of the snapshot dialog from `plugin_snapshot_list`.
+pub fn snapshot_rows(list: &[Value]) -> Vec<SnapRow> {
+    list.iter()
+        .map(|s| {
+            let when = s["created_at"]
+                .as_str()
+                .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+                .map(|t| t.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string())
+                .unwrap_or_default();
+            let auto = s["before"].is_string();
+            let label = if auto { tr("snap.before") } else { s["label"].as_str().unwrap_or("") };
+            let plugins: Vec<&str> = s["plugins"].as_array().into_iter().flatten().filter_map(|p| p["name"].as_str()).collect();
+            let what = if s["whole"] == true { tr("snap.everything").to_string() } else { shorten(&plugins.join(", "), 120) };
+            let counts = trf("snap.counts", &[
+                ("plugins", &plugins.len()),
+                ("configs", &crate::worker::snapshots::configs(s)),
+                ("size", &fmt_size(s["size"].as_u64().unwrap_or(0))),
+            ]);
+            SnapRow {
+                id: s["id"].as_str().unwrap_or("").into(),
+                title: if label.is_empty() { when } else { format!("{when}  {label}") }.into(),
+                detail: format!("{counts}  {what}").into(),
+                auto,
             }
         })
         .collect()

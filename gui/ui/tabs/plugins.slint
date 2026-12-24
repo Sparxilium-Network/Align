@@ -4,6 +4,7 @@ import { Icons } from "../controls/icons.slint";
 import { SideScrollBar } from "../controls/scroll_bar.slint";
 import { Theme, T, Palette, Pending } from "../theme.slint";
 import { MarketState, Picture } from "../dialogs/market.slint";
+import { SnapState } from "../dialogs/snapshots.slint";
 import { PluginRow } from "../dialogs/plugin_details.slint";
 
 // Installed plugins, and the ways to add and update them.
@@ -41,6 +42,15 @@ export component PluginsTab inherits Rectangle {
                 }
             }
             Rectangle { }
+            Button {
+                text: T.get("snap.button");
+                icon: Icons.camera;
+                clicked => {
+                    SnapState.page = 0;
+                    SnapState.load();
+                    root.open-dialog("snapshots");
+                }
+            }
             Button { text: T.get("market.identify"); icon: Icons.fingerprint; small: true; enabled: !root.busy && !MarketState.busy; clicked => { MarketState.identify(); } }
             Button { text: T.get("market.export"); icon: Icons.download; small: true; enabled: !root.busy; clicked => { root.open-dialog("export"); } }
             Button { text: T.get("plugins.upload"); icon: Icons.upload; small: true; enabled: !root.busy; clicked => { root.upload(); } }

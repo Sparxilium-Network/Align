@@ -1,0 +1,209 @@
+// Plugin snapshots of the selected instance: take one, put one back, delete one.
+import { ListView } from "std-widgets.slint";
+import { Button, CheckBox, LineEdit, DialogFrame, Warning } from "../controls/widgets.slint";
+import { Icons } from "../controls/icons.slint";
+import { SideScrollBar } from "../controls/scroll_bar.slint";
+import { Theme, T } from "../theme.slint";
+
+export struct SnapRow {
+    id: string,
+    // when, and the user's note or why Align took it
+    title: string,
+    // what is in it
+    detail: string,
+    auto: bool,
+}
+
+export struct SnapPick {
+    name: string,
+    detail: string,
+    picked: bool,
+}
+
+export global SnapState {
+    in property <[SnapRow]> rows;
+    in property <bool> busy;
+    in property <string> note;
+    in property <bool> error;
+    // 0 the list, 1 take one, 2 restore `shown`, 3 delete `shown`
+    in-out property <int> page;
+    in-out property <SnapRow> shown;
+    // plugins to choose from on pages 1 and 2; not used with `whole`
+    in-out property <[SnapPick]> picks;
+    in-out property <int> picked;
+    in-out property <bool> whole: true;
+    in-out property <string> label;
+    callback load();
+    // fill `picks`: from the installed plugins, or from `shown`
+    callback pick-installed();
+    callback pick-shown();
+    // count `picks` again after a change
+    callback recount();
+    callback create();
+    callback restore();
+    callback delete();
+}
+
+component Picker inherits VerticalLayout {
+    in property <string> all-text;
+    spacing: 6px;
+    CheckBox { text: root.all-text; checked <=> SnapState.whole; }
+    if !SnapState.whole: HorizontalLayout {
+        height: min(260px, max(1, SnapState.picks.length) * 28px);
+        padding-left: 24px;
+        pv := ListView {
+            vertical-scrollbar-policy: always-off;
+            for p in SnapState.picks: HorizontalLayout {
+                height: 28px;
+                spacing: 8px;
+                CheckBox { text: p.name; checked <=> p.picked; toggled => { SnapState.recount(); } }
+                Text { text: p.detail; horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; overflow: elide; font-size: 12px; color: Theme.muted; }
+            }
+        }
+        SideScrollBar {
+            content-height: pv.content-height;
+            visible-height: pv.visible-height;
+            value <=> pv.content-y;
+        }
+    }
+}
+
+component Note inherits Text {
+    wrap: word-wrap;
+    font-size: 12px;
+    color: Theme.muted;
+}
+
+export component SnapshotDialog inherits DialogFrame {
+    in property <string> instance;
+    // as in AppWindow
+    in property <string> status;
+    callback close();
+    property <bool> stopped: root.status == "stopped" || root.status == "created";
+    box-width: 640px;
+
+    Text {
+        text: T.format(SnapState.page == 1 ? "snap.create_title" : SnapState.page == 2 ? "snap.restore_title" : SnapState.page == 3 ? "snap.delete_title" : "snap.title", ["name", root.instance]);
+        font-size: 16px;
+        font-weight: 700;
+        wrap: word-wrap;
+    }
+
+    // ------------------------------------------------------ list
+    if SnapState.page == 0: Note { text: T.get("snap.about"); }
+    if SnapState.page == 0 && SnapState.rows.length > 0: HorizontalLayout {
+        height: min(330px, SnapState.rows.length * 55px);
+        sv := ListView {
+            vertical-scrollbar-policy: always-off;
+            for r in SnapState.rows: Rectangle {
+                height: 55px;
+                Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    padding-right: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: r.title; font-weight: r.auto ? 400 : 700; overflow: elide; }
+                        Text { text: r.detail; font-size: 12px; color: Theme.muted; overflow: elide; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: T.get("snap.restore");
+                            icon: Icons.undo;
+                            enabled: !SnapState.busy;
+                            clicked => {
+                                SnapState.shown = r;
+                                SnapState.whole = true;
+                                SnapState.pick-shown();
+                                SnapState.page = 2;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            text: T.get("common.delete");
+                            icon: Icons.trash;
+                            danger: true;
+                            enabled: !SnapState.busy;
+                            clicked => {
+                                SnapState.shown = r;
+                                SnapState.page = 3;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        SideScrollBar {
+            content-height: sv.content-height;
+            visible-height: sv.visible-height;
+            value <=> sv.content-y;
+        }
+    }
+    if SnapState.page == 0 && SnapState.rows.length == 0 && !SnapState.busy && !SnapState.error: Text { text: T.get("snap.none"); horizontal-alignment: center; }
+    if SnapState.page == 0 && (SnapState.note != "" || SnapState.busy): Text {
+        text: SnapState.note != "" ? SnapState.note : T.get("market.loading");
+        color: SnapState.error ? Theme.error : Theme.foreground;
+        wrap: word-wrap;
+    }
+    if SnapState.page == 0: HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: T.get("common.close"); clicked => { root.close(); } }
+        Button {
+            text: T.get("snap.new");
+            icon: Icons.camera;
+            primary: true;
+            enabled: !SnapState.busy;
+            clicked => {
+                SnapState.whole = true;
+                SnapState.label = "";
+                SnapState.pick-installed();
+                SnapState.page = 1;
+            }
+        }
+    }
+
+    // ------------------------------------------------------ take one
+    if SnapState.page == 1: LineEdit { text <=> SnapState.label; placeholder-text: T.get("snap.label_hint"); }
+    if SnapState.page == 1: Picker { all-text: T.get("snap.all"); }
+    if SnapState.page == 1: Note { text: T.get("snap.contents"); }
+
+    // ------------------------------------------------------ restore or delete the shown one
+    if SnapState.page >= 2: VerticalLayout {
+        spacing: 2px;
+        Text { text: SnapState.shown.title; font-weight: 700; wrap: word-wrap; }
+        Text { text: SnapState.shown.detail; font-size: 12px; color: Theme.muted; wrap: word-wrap; }
+    }
+    if SnapState.page == 2: Picker { all-text: T.get("snap.restore_all"); }
+    if SnapState.page == 2: Text { text: T.get("snap.restore_note"); wrap: word-wrap; }
+    if SnapState.page == 2: Note { text: T.get("snap.restore_kept"); }
+    if SnapState.page == 2 && !root.stopped: Warning { text: T.get("snap.stop_first"); }
+    if SnapState.page == 3: Warning { text: T.get("snap.delete_warning"); }
+
+    if SnapState.page > 0: HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button { text: T.get("common.cancel"); clicked => { SnapState.page = 0; } }
+        Button {
+            text: SnapState.page == 1 ? T.get("snap.new") : SnapState.page == 2 ? T.get("snap.restore") : T.get("common.delete");
+            primary: true;
+            danger: SnapState.page >= 2;
+            enabled: !SnapState.busy && (SnapState.page == 3 || SnapState.whole || SnapState.picked > 0) && (SnapState.page != 2 || root.stopped);
+            clicked => {
+                if (SnapState.page == 1) {
+                    SnapState.create();
+                } else if (SnapState.page == 2) {
+                    SnapState.restore();
+                } else {
+                    SnapState.delete();
+                }
+                SnapState.page = 0;
+            }
+        }
+    }
+}

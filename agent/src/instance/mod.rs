@@ -6,6 +6,7 @@ mod pending;
 mod plugins;
 mod process;
 mod properties;
+mod snapshots;
 mod stats;
 mod world;
 

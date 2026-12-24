@@ -76,7 +76,7 @@ fn all_disabled(jars: &[PathBuf]) -> bool {
 }
 
 /// A jar must not be written over another plugin that happens to use the same file name.
-fn refuse_other_plugin(target: &Path, proxy: bool, plugin: &str) -> Result<()> {
+pub(super) fn refuse_other_plugin(target: &Path, proxy: bool, plugin: &str) -> Result<()> {
     if target.exists()
         && let Ok(other) = jarinfo::plugin_info_for(target, proxy)
         && !other.name.eq_ignore_ascii_case(plugin)
@@ -91,7 +91,7 @@ fn refuse_other_plugin(target: &Path, proxy: bool, plugin: &str) -> Result<()> {
 }
 
 impl Manager {
-    fn plugins_dir(&self, name: &str) -> PathBuf {
+    pub(super) fn plugins_dir(&self, name: &str) -> PathBuf {
         self.dir(name).join("plugins")
     }
 
@@ -183,7 +183,7 @@ impl Manager {
         ))
     }
 
-    fn jars_of_plugin(&self, inst: &str, plugin: &str) -> Vec<PathBuf> {
+    pub(super) fn jars_of_plugin(&self, inst: &str, plugin: &str) -> Vec<PathBuf> {
         self.installed_plugins(inst)
             .into_iter()
             .filter(|p| p.name.eq_ignore_ascii_case(plugin))
@@ -415,7 +415,7 @@ impl Manager {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     #[test]
@@ -427,7 +427,7 @@ mod tests {
         assert!(!Manager::check_loaded("[10:00:00 INFO]: Done", "LuckPerms").loaded);
     }
 
-    fn plugin_jar(path: &Path, name: &str, version: &str) {
+    pub fn plugin_jar(path: &Path, name: &str, version: &str) {
         use std::io::Write;
         let mut z = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
         z.start_file("plugin.yml", zip::write::SimpleFileOptions::default()).unwrap();

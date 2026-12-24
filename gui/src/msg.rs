@@ -10,6 +10,7 @@ use crate::{
     worker::{
         market::{MarketCmd, MarketEvent},
         plugins::Ready,
+        snapshots::SnapCmd,
     },
 };
 
@@ -83,6 +84,7 @@ pub enum Cmd {
     FileOpen(String, String),
     /// instance, path, content
     FileSave(String, String, String),
+    Snap(SnapCmd),
     CoreJars,
     /// jar file, name
     CoreJarUpload(PathBuf, String),
@@ -127,6 +129,10 @@ pub enum Event {
     PluginsUploaded(String, Result<Vec<Ready>, String>),
     PluginDone(Result<String, String>),
     Market(MarketEvent),
+    /// instance, plugin_snapshot_list reply
+    Snaps(String, Result<Value, String>),
+    /// instance, what a snapshot command did
+    SnapDone(String, Result<String, String>),
     /// instance, folder, file_list reply
     Files(String, String, Result<Value, String>),
     /// instance, path, content

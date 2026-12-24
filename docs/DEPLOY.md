@@ -1,6 +1,6 @@
 # Deploying the Align agent
 
-> Last modified: 2026-12-24 | Base commit: `5fe9ffa`
+> Last modified: 2026-12-24 | Base commit: `005d760`
 
 [繁體中文](zh-tw/DEPLOY.md)
 
@@ -135,7 +135,7 @@ On the host (`<data>` is the data folder, `/srv/align` by default):
 | `<data>/meta/<name>.json` | Per-instance settings (jar, memory, Java, autostart) |
 | `<data>/jars/` | Core jars downloaded from PaperMC or uploaded |
 | `<data>/java/` | Java runtimes downloaded from Adoptium |
-| `<data>/backups/` | Backups made before file edits, plugin changes and deletions in plugin folders. **Resetting a world makes no backup**, and deleting an instance also deletes its backups. Old backups are never removed automatically: check the size now and then. |
+| `<data>/backups/` | Backups made before file edits, plugin changes and deletions in plugin folders, and the plugin snapshots. Config files in them may contain passwords. **Resetting a world makes no backup**, and deleting an instance also deletes its backups. Old backups are never removed automatically: check the size now and then. |
 | `<data>/uploads/`, `<data>/downloads/` | Files in transit between the GUI and the agent |
 | `<data>/ssh/host_ed25519` | The agent's SSH host key |
 | `<data>/audit/audit.jsonl` | What each admin changed |

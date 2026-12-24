@@ -1,6 +1,6 @@
 # 部署 Align agent
 
-> 最後修改：2026-12-24 ｜ 基於 commit：`5fe9ffa`
+> 最後修改：2026-12-24 ｜ 基於 commit：`005d760`
 
 [English](../DEPLOY.md)
 
@@ -118,7 +118,7 @@ Align 不會替你串接代理和後端，請自己在設定檔中設定（都�
 | `<data>/meta/<name>.json` | 每個實例的設定（jar、記憶體、Java、自動啟動） |
 | `<data>/jars/` | 從 PaperMC 下載或上傳的核心 jar |
 | `<data>/java/` | 從 Adoptium 下載的 Java |
-| `<data>/backups/` | 編輯檔案、變更插件、刪除插件資料夾內容前的備份。**重置世界不會備份**；刪除實例時，它的備份也會一併刪除。舊備份不會自動清除，請偶爾檢查占用的空間。 |
+| `<data>/backups/` | 編輯檔案、變更插件、刪除插件資料夾內容前的備份，以及插件快照。其中的設定檔可能含有密碼。**重置世界不會備份**；刪除實例時，它的備份也會一併刪除。舊備份不會自動清除，請偶爾檢查占用的空間。 |
 | `<data>/uploads/`、`<data>/downloads/` | GUI 與 agent 之間傳輸中的暫存檔案 |
 | `<data>/ssh/host_ed25519` | agent 的 SSH 主機金鑰 |
 | `<data>/audit/audit.jsonl` | 每位管理員做了哪些變更 |

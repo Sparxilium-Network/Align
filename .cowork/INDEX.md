@@ -12,6 +12,7 @@
 | `decisions/gui-structure.md` | GUI 程式依職責與分頁拆檔、狀態分組、畫面更新順序與驗證結果；兩邊的模組資料夾 | gui, agent, module, folder, structure, state, worker, refactor |
 | `decisions/app-icon.md` | 改用字母 A 圖示的理由、向量原稿與小尺寸處理 | icon, logo, svg, ico |
 | `decisions/plugin-market.md` | 插件從 Modrinth 與 Hangar 安裝更新的做法、購物車、手動上傳多個 jar、圖片與詳細資料、來源紀錄、啟用停用、匯出 | plugin, cart, upload, modrinth, hangar, sha512, disable, export |
+| `decisions/plugin-snapshots.md` | 插件快照的內容範圍、存放位置與還原規則 | plugin, snapshot, restore, backup, config |
 | `decisions/pending-changes.md` | 判斷與標示重新啟動後才生效的變更 | pending, restart, plugin, properties, highlight |
 | `decisions/ssh-connection-limits.md` | 已登入與尚未登入的 SSH 連線分開限制、登入期限 | ssh, connection, limit, login, timeout |
 | `decisions/world-reset.md` | 部分重置只刪區塊、保留種子與玩家資料，終界龍戰鬥重設 | world, reset, seed, legacy, dragon, nbt |
@@ -20,5 +21,6 @@
 | `verification/gui-skins.md` | GUI 風格的截圖與互動測試結果、窄視窗已知問題、未測項目 | gui, skin, capture, verification |
 | `verification/pending-changes.md` | 尚未生效標示的實測結果與未測項目 | pending, restart, verification |
 | `verification/plugin-market.md` | 插件搜尋、購物車、多檔上傳、詳細資料、更新、停用、匯出的實測結果與未測項目 | plugin, cart, upload, modrinth, hangar, verification |
+| `verification/plugin-snapshots.md` | 插件快照建立與還原的實測結果與未測項目 | plugin, snapshot, restore, verification |
 | `verification/prototype-e2e.md` | 測試主機上的原型實測結果、過程中修正與待測項目 | e2e, verification, import, gui |
 | `verification/review-fixes.md` | 審查問題修正的驗證結果、測試主機上的複測與未測項目 | verification, console, stop, ssh, setup, gui, upgrade |

@@ -170,6 +170,20 @@ pub struct Plugins {
     pub ask: bool,
 }
 
+/// The snapshot dialog.
+#[derive(Default)]
+pub struct Snaps {
+    /// Instance the list is for.
+    pub key: String,
+    /// `plugin_snapshot_list` of it.
+    pub list: Vec<Value>,
+    pub busy: bool,
+    pub note: String,
+    pub error: bool,
+    /// Something above changed since the last push.
+    pub dirty: bool,
+}
+
 /// The dialog to find plugins, the plan under review and the updates found.
 #[derive(Default)]
 pub struct Market {
@@ -251,6 +265,7 @@ pub struct State {
     pub message: String,
     pub console: Console,
     pub plugins: Plugins,
+    pub snaps: Snaps,
     pub market: Market,
     pub files: Files,
     pub props: PropsState,

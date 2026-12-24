@@ -9,6 +9,7 @@ pub mod cart;
 pub mod market;
 pub mod plugins;
 mod props;
+pub mod snapshots;
 mod sources;
 
 use std::time::Duration;
@@ -90,6 +91,7 @@ fn handle_cmd(st: &mut State, cmd: Cmd, ev: &Events) {
         Cmd::Dark(dark) => console::set_dark(st, dark),
         Cmd::PluginUpload(key, paths) => plugins::upload(st, ev, key, paths),
         Cmd::PluginDecide(answer) => plugins::decide(st, ev, &answer),
+        Cmd::Snap(c) => snapshots::command(st, ev, c),
         Cmd::Market(c) => market::command(st, ev, c),
         Cmd::PluginOp(key, op, plugin) => plugins::op(st, ev, key, op, plugin),
         Cmd::FilesLoad(key, dir) => files::load(st, ev, key, dir),
@@ -121,6 +123,8 @@ fn handle_event(st: &mut State, ev: Event, tx: &Events) {
         Event::ConsoleDone(key, id, r) => console::done(st, key, id, r),
         Event::PluginsUploaded(key, r) => plugins::uploaded(st, tx, key, r),
         Event::PluginDone(r) => plugins::done(st, r),
+        Event::Snaps(key, r) => snapshots::listed(st, key, r),
+        Event::SnapDone(key, r) => snapshots::done(st, tx, key, r),
         Event::Market(e) => market::event(st, tx, e),
         Event::Files(key, dir, r) => files::loaded(st, key, dir, r),
         Event::FileLoaded(key, path, r) => files::opened(st, key, path, r),

@@ -20,6 +20,7 @@ import { DeleteDialog } from "dialogs/delete.slint";
 import { MarketState, MarketDialog, PlanDialog, ExportDialog } from "dialogs/market.slint";
 import { PassphraseDialog } from "dialogs/passphrase.slint";
 import { PluginRow, PluginDialog } from "dialogs/plugin_details.slint";
+import { SnapState, SnapshotDialog } from "dialogs/snapshots.slint";
 import { ReplaceDialog } from "dialogs/upload.slint";
 import { WorldResetDialog } from "dialogs/world_reset.slint";
 // Used from Rust.
@@ -28,6 +29,7 @@ export { InstRow, Fact, PropRow, FileRow, LogLine, Chart }
 export { PluginRow }
 export { SettingsState, CoreJarRow, SourceRow } from "settings.slint";
 export { MarketState, MarketRow, CartRow, PlanRow } from "dialogs/market.slint";
+export { SnapState, SnapRow, SnapPick } from "dialogs/snapshots.slint";
 export { UploadState, ReplaceRow } from "dialogs/upload.slint";
 
 export component AppWindow inherits Window {
@@ -67,6 +69,8 @@ export component AppWindow inherits Window {
     in property <string> d-software-version;
     in property <[PluginRow]> plugins;
     in property <bool> plugin-busy;
+    // the snapshots as the agent lists them (JSON), for the choice of plugins to restore
+    in property <[string]> snapshot-list;
     // row shown in the plugin dialog
     property <int> plugin-shown;
     in property <bool> action-running;
@@ -109,7 +113,7 @@ export component AppWindow inherits Window {
     in property <string> props-note;
     in property <bool> props-note-error;
 
-    // dialogs: "" | "create" | "world-reset" | "delete" | "market" | "plan" | "export" | "replace"
+    // dialogs: "" | "create" | "world-reset" | "delete" | "market" | "plan" | "export" | "replace" | "snapshots"
     in-out property <string> dialog;
     in-out property <string> typed-name;
     // connected sources a new instance can go to
@@ -483,6 +487,11 @@ export component AppWindow inherits Window {
         }
     }
     if root.dialog == "replace": ReplaceDialog { close => { root.dialog = ""; } }
+    if root.dialog == "snapshots": SnapshotDialog {
+        instance: root.selected-name;
+        status: root.d-status;
+        close => { root.dialog = ""; }
+    }
     if root.dialog == "export": ExportDialog { instance: root.selected-name; close => { root.dialog = ""; } }
 
     // ---------------------------------------------------------- reset world

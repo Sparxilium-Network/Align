@@ -1,6 +1,6 @@
 # Align developer guide
 
-> Last modified: 2026-12-24 | Base commit: `fd74c2c`
+> Last modified: 2026-12-24 | Base commit: `005d760`
 
 [繁體中文](zh-tw/PROJECT-DEV.md)
 
@@ -63,6 +63,11 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
   a plugin, or two jars of the same plugin, stops the upload. If any would replace an installed
   jar, the GUI lists the files to delete and their replacements and waits for an answer. The agent
   keeps every replaced jar as a backup.
+- **Plugin snapshots.** A snapshot is one ZIP in `backups/<instance>/snapshots/` with the jars and
+  text config files of all or chosen plugins. Databases and other binary files are not included.
+  Restoring needs a stopped server, unpacks and checks everything first, and snapshots the
+  current state before it changes anything. It replaces the jars and config files in the snapshot;
+  other plugins and files stay as they are.
 - **Import by rename.** `align-import.sh` runs on the host as root, checks the server is not
   running, and renames the folder into `/srv/align/instances/<name>` with `rename(2)` (so it
   fails with EXDEV instead of copying across filesystems). Then it runs
@@ -79,6 +84,7 @@ GUI ──SSH (align-rpc / align-upload / align-download)──> agent (Docker, 
 | `instance/process.rs` | Child process, output capture, ready and exit detection |
 | `instance/{files,properties,plugins,world,download,stats}.rs` | File tools, typed server.properties, plugin deploy/rollback and enable/disable (`.jar.disabled`), world reset, staged downloads, /proc usage |
 | `instance/pending.rs` | What changed since a running instance started and waits for a restart |
+| `instance/snapshots.rs` | Plugin snapshots: jars and text config files in one ZIP each; restoring them |
 | `remote/{ssh,mcp}.rs` | SSH server, admin keys, the three subsystems; tool definitions (`AlignRpc`) and the audit wrapper |
 | `remote/{upload,audit}.rs` | Upload and download staging; audit log |
 | `jars/{fill,java,store}.rs` | PaperMC downloads; Adoptium Java downloads (SHA-256 and GPG checked); core jar store |

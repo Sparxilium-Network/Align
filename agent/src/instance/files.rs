@@ -34,7 +34,7 @@ fn is_heavy_dir(path: &Path) -> bool {
     ) || path.join("level.dat").exists()
 }
 
-fn is_config_file(path: &Path) -> bool {
+pub(super) fn is_config_file(path: &Path) -> bool {
     path.extension()
         .and_then(|x| x.to_str())
         .is_some_and(|x| CONFIG_EXTS.contains(&x.to_ascii_lowercase().as_str()))

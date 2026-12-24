@@ -5,7 +5,7 @@ use slint::{ComponentHandle, Model, SharedString, Weak};
 
 use crate::{
     AppWindow, CartRow, InstRow, MarketRow, MarketState, PlanRow, ReplaceRow, SettingsState,
-    SourceRow, UploadState,
+    SnapState, SourceRow, UploadState,
     market::{api::{Confidence, Project}, plan::Plan},
     model,
     msg::{key_of, split_key},
@@ -25,7 +25,7 @@ fn strings(v: Vec<String>) -> slint::ModelRc<SharedString> {
 
 pub fn push_ui(st: &mut State, ui: &Weak<AppWindow>) {
     // In this order: `create` and `selection` set the selected instance the later parts belong to.
-    let parts = [list(st), detail(st), create(st), selection(st), props(st), core_jars(st), plugins(st), market(st), files(st), log(st), status(st), settings(st)];
+    let parts = [list(st), detail(st), create(st), selection(st), props(st), core_jars(st), plugins(st), snapshots(st), market(st), files(st), log(st), status(st), settings(st)];
     let ui = ui.clone();
     let _ = slint::invoke_from_event_loop(move || {
         let Some(ui) = ui.upgrade() else { return };
@@ -187,6 +187,23 @@ fn plugins(st: &mut State) -> Part {
             g.set_fresh(fresh.into());
             ui.set_dialog("replace".into());
         }
+    })
+}
+
+/// The snapshot dialog; sent only when something changed, so its scroll position stays.
+fn snapshots(st: &mut State) -> Part {
+    if !std::mem::take(&mut st.snaps.dirty) {
+        return Box::new(|_| {});
+    }
+    let s = &st.snaps;
+    let (list, busy, note, error) = (s.list.clone(), s.busy, s.note.clone(), s.error);
+    Box::new(move |ui| {
+        let g = ui.global::<SnapState>();
+        g.set_rows(model(view::snapshot_rows(&list)));
+        g.set_busy(busy);
+        g.set_note(note.into());
+        g.set_error(error);
+        ui.set_snapshot_list(model(list.iter().map(|v| v.to_string().into()).collect()));
     })
 }
 

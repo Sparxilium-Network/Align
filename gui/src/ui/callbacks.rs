@@ -7,14 +7,14 @@ use slint::{ComponentHandle, Model, SharedString};
 use tokio::sync::mpsc;
 
 use crate::{
-    AppWindow, FileRow, MarketState, UploadState,
+    AppWindow, FileRow, MarketState, SnapPick, SnapState, UploadState,
     config::{self, Settings},
     market::{self, http},
     model,
     msg::{Cmd, CreateReq, split_key},
     text::{highlight, i18n::{tr, trf}},
     ui::view,
-    worker::{cart::{CartCmd, Twin}, market::MarketCmd},
+    worker::{cart::{CartCmd, Twin}, market::MarketCmd, snapshots::SnapCmd},
 };
 
 type Cmds = mpsc::UnboundedSender<Cmd>;
@@ -23,6 +23,7 @@ pub fn init(ui: &AppWindow, tx: &Cmds, prefs: &Rc<RefCell<Settings>>) {
     list(ui, tx);
     console(ui, tx, prefs);
     plugins(ui, tx);
+    snapshots(ui, tx);
     market(ui, tx);
     files(ui, tx);
     file_tree(ui, prefs);
@@ -108,6 +109,60 @@ fn plugins(ui: &AppWindow, tx: &Cmds) {
     ui.on_plugin_op(move |op, plugin| {
         let name = w.unwrap().get_selected().to_string();
         let _ = t.send(Cmd::PluginOp(name, op.to_string(), plugin.to_string()));
+    });
+}
+
+/// Plugin snapshots.
+fn snapshots(ui: &AppWindow, tx: &Cmds) {
+    let g = ui.global::<SnapState>();
+    /// The chosen plugins; `None` = all.
+    fn chosen(ui: &AppWindow) -> Option<Vec<String>> {
+        let g = ui.global::<SnapState>();
+        (!g.get_whole()).then(|| g.get_picks().iter().filter(|p| p.picked).map(|p| p.name.into()).collect())
+    }
+    macro_rules! send {
+        ($on:ident, |$ui:ident, $key:ident| $cmd:expr) => {{
+            let (t, w) = (tx.clone(), ui.as_weak());
+            g.$on(move || {
+                let $ui = w.unwrap();
+                let $key = $ui.get_selected().to_string();
+                let _ = t.send(Cmd::Snap($cmd));
+            });
+        }};
+    }
+    send!(on_load, |ui, key| SnapCmd::Load(key));
+    send!(on_create, |ui, key| SnapCmd::Create(key, chosen(&ui), ui.global::<SnapState>().get_label().into()));
+    send!(on_restore, |ui, key| SnapCmd::Restore(key, ui.global::<SnapState>().get_shown().id.into(), chosen(&ui)));
+    send!(on_delete, |ui, key| SnapCmd::Delete(key, ui.global::<SnapState>().get_shown().id.into()));
+    let set = |ui: &AppWindow, picks: Vec<SnapPick>| {
+        let g = ui.global::<SnapState>();
+        g.set_picked(0);
+        g.set_picks(model(picks));
+    };
+    let w = ui.as_weak();
+    g.on_pick_installed(move || {
+        let ui = w.unwrap();
+        let mut picks: Vec<SnapPick> = Vec::new();
+        for p in ui.get_plugins().iter() {
+            // Two jars of one plugin are one choice.
+            if !picks.iter().any(|q| q.name.eq_ignore_ascii_case(&p.name)) {
+                picks.push(SnapPick { name: p.name, detail: p.version, picked: false });
+            }
+        }
+        set(&ui, picks);
+    });
+    let w = ui.as_weak();
+    g.on_pick_shown(move || {
+        let ui = w.unwrap();
+        let id = ui.global::<SnapState>().get_shown().id;
+        let snap = ui.get_snapshot_list().iter().filter_map(|s| serde_json::from_str::<Value>(&s).ok()).find(|s| s["id"] == id.as_str());
+        set(&ui, snap.map(|s| view::snapshot_picks(&s)).unwrap_or_default());
+    });
+    let w = ui.as_weak();
+    g.on_recount(move || {
+        let ui = w.unwrap();
+        let g = ui.global::<SnapState>();
+        g.set_picked(g.get_picks().iter().filter(|p| p.picked).count() as i32);
     });
 }
 

@@ -1,6 +1,6 @@
 # Align 開發指南
 
-> 最後修改：2026-12-24 ｜ 基於 commit：`fd74c2c`
+> 最後修改：2026-12-24 ｜ 基於 commit：`005d760`
 
 [English](../PROJECT-DEV.md)
 
@@ -62,6 +62,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
   - 一次可以選多個。全部上傳後，先依 jar 內的插件名稱和已安裝的插件比對，這時還不會有任何變更。
   - 其中有檔案不是插件，或有兩個 jar 是同一個插件，就停止上傳。
   - 會取代已安裝的 jar 時，GUI 列出要刪除和換上的檔名，等使用者決定。被取代的 jar 由 agent 留作備份。
+- **插件快照。** 每份快照是 `backups/<實例>/snapshots/` 裡的一個 ZIP，含全部或選定插件的 jar 與文字設定檔，不含資料庫等二進位檔。還原時伺服器必須已停止：先全部解開並檢查，再為目前的狀態建立快照，最後才替換。只換掉快照裡有的 jar 與設定檔，其他插件和檔案維持原樣。
 - **以 rename 匯入。**
   - `align-import.sh` 以 root 在主機上執行，先確認伺服器沒在跑，再用 `rename(2)` 把資料夾搬到 `/srv/align/instances/<name>`。跨檔案系統時會以 EXDEV 失敗，不會偷偷改成複製。
   - 接著在容器內執行 `align-agent adopt <name>`，寫入 `meta/<name>.json`。
@@ -77,6 +78,7 @@ GUI ──SSH（align-rpc / align-upload / align-download）──> agent（Dock
 | `instance/process.rs` | 子行程、輸出擷取、開機完成與結束偵測 |
 | `instance/{files,properties,plugins,world,download,stats}.rs` | 檔案工具、server.properties 型別檢查、插件部署與回復、啟用與停用（`.jar.disabled`）、世界重置、下載暫存、/proc 資源用量 |
 | `instance/pending.rs` | 執行中的實例啟動後改了什麼、還在等重新啟動 |
+| `instance/snapshots.rs` | 插件快照：每份一個 ZIP，含 jar 與文字設定檔；以及還原 |
 | `remote/{ssh,mcp}.rs` | SSH 伺服器、管理員金鑰、三個 subsystem；工具定義（`AlignRpc`）與稽核包裝 |
 | `remote/{upload,audit}.rs` | 上傳與下載暫存；稽核紀錄 |
 | `jars/{fill,java,store}.rs` | 從 PaperMC 下載核心；從 Adoptium 下載 Java（檢查 SHA-256 與 GPG）；核心 jar 存放區 |
